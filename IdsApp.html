@@ -254,13 +254,11 @@
     if (!productField) {
       productField = {
         id: 'idsProductFallback',
-        label: 'Product / Producto',
         printClassName: 'ids-print-card__product-value'
       };
     }
     var productBlock = document.createElement('section');
     productBlock.className = 'ids-print-card__product';
-    productBlock.appendChild(createTextNode('div', 'ids-print-card__product-label', productField.label));
     var productValue = createTextNode('div', productField.printClassName || 'ids-print-card__product-value', '\u00A0');
     productValue.id = productField.id + 'Display';
     productBlock.appendChild(productValue);
