@@ -11,6 +11,14 @@ class Element {
     this.listeners = {};
     this.validity = { valid: true };
     this.value = '';
+    this.classList = {
+      toggle: (name, enabled) => {
+        const classes = new Set((this.className || '').split(' ').filter(Boolean));
+        if (enabled) classes.add(name);
+        else classes.delete(name);
+        this.className = [...classes].join(' ');
+      }
+    };
   }
   appendChild(child) { this.children.push(child); return child; }
   setAttribute(name, value) { this[name] = value; }
@@ -21,7 +29,7 @@ class Element {
 
 test('IDs print card shows one product heading and updates the product value', () => {
   const roots = Object.fromEntries(
-    ['idsHeroField', 'idsDetailsFields', 'idsPrintArea', 'idsForm', 'idsBtnPrint']
+    ['idsHeroField', 'idsDetailsFields', 'idsPrintArea', 'idsForm', 'idsBtnPrint', 'idsAllergen']
       .map(id => [id, Object.assign(new Element(), { id })])
   );
   function findById(id, element) {
@@ -44,7 +52,23 @@ test('IDs print card shows one product heading and updates the product value', (
   assert.equal(product.children.length, 1);
   assert.equal(product.children[0].textContent, 'tomatillo');
   assert.equal(roots.idsHeroField.children[0].children[0].textContent, 'Product / Producto');
-  assert.equal(details.children.length, 7);
+  assert.equal(details.children.length, 8);
+  const qty = details.children[6];
+  const allergen = details.children[7];
+  assert.equal(qty.children[0].textContent, 'Qty');
+  assert.equal(allergen.textContent, 'ALÉRGENO');
+  assert.equal(allergen.hidden, true);
+  assert.match(qty.className, /ids-print-card__cell--last-column/);
+
+  roots.idsAllergen.checked = true;
+  roots.idsAllergen.fire('change');
+  assert.equal(allergen.hidden, false);
+  assert.doesNotMatch(qty.className, /ids-print-card__cell--last-column/);
+
+  roots.idsAllergen.checked = false;
+  roots.idsAllergen.fire('change');
+  assert.equal(allergen.hidden, true);
+  assert.match(qty.className, /ids-print-card__cell--last-column/);
 
   const input = document.getElementById('idsProduct');
   input.value = 'red bell pepper';
