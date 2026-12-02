@@ -112,6 +112,8 @@ formulario y los estilos de impresión; sin él se muestran sin formato y el
 área de impresión queda visible en pantalla. Abrir o recargar el despliegue
 de prueba /dev después de guardar. Para la URL de producción, crear una
 versión nueva mediante Deploy -> Manage deployments -> Edit -> New version.
+El área del nombre del producto ocupa el espacio disponible de la hoja al
+imprimir, conservando el encabezado y los datos en la parte inferior.
 
 Fechas y formato esperado de hoja
 ---------------------------------
