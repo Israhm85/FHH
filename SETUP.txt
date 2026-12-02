@@ -105,6 +105,11 @@ Para actualizar una web app versionada: Deploy -> Manage deployments ->
 Edit -> New version -> Deploy, conservando los controles de acceso.
 Esta implementación no realiza ningún despliegue ni impresión real.
 
+Para el catálogo compartido de IDs, actualizar Code.gs, placard.html,
+IdsApp.html e IdsStyles.html juntos. Los productos nuevos se guardan en la
+Script Property IDS_CUSTOM_PRODUCTS y pueden ser añadidos por cualquier
+usuario con acceso a la aplicación; limitar el acceso a usuarios autorizados.
+
 Para actualizar el formulario y placard de IDs, copiar juntos los archivos
 placard.html, IdsApp.html e IdsStyles.html de la misma versión al proyecto
 Apps Script y guardar los tres. IdsStyles.html contiene el diseño del

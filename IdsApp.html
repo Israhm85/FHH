@@ -6,8 +6,11 @@
   var idsForm = document.getElementById('idsForm');
   var idsBtnPrint = document.getElementById('idsBtnPrint');
   var idsAllergen = document.getElementById('idsAllergen');
+  var idsNewProduct = document.getElementById('idsNewProduct');
+  var idsSaveProduct = document.getElementById('idsSaveProduct');
+  var idsProductStatus = document.getElementById('idsProductStatus');
 
-  if (!idsHeroField || !idsDetailsFields || !idsPrintArea || !idsForm || !idsBtnPrint || !idsAllergen) {
+  if (!idsHeroField || !idsDetailsFields || !idsPrintArea || !idsForm || !idsBtnPrint || !idsAllergen || !idsNewProduct || !idsSaveProduct || !idsProductStatus) {
     return;
   }
 
@@ -20,14 +23,10 @@
     {
       id: 'idsProduct',
       label: 'Product / Producto',
-      placeholder: 'Select product',
-      inputType: 'datalist',
-      defaultValue: 'tomatillo',
-      // Future enhancement: keep adding product options here or replace this
-      // local array with a dynamic catalog source when the product list grows.
+      inputType: 'select',
+      defaultValue: 'TOMATILLO',
       options: [
-        { value: 'tomatillo', label: 'tomatillo' },
-        { value: 'red bell pepper', label: 'red bell pepper' }
+        { value: 'TOMATILLO', label: 'TOMATILLO' }
       ],
       required: true,
       section: 'hero',
@@ -130,9 +129,14 @@
     label.setAttribute('for', field.id);
 
     var input;
-    if (field.inputType === 'datalist') {
-      input = document.createElement('input');
-      input.type = 'text';
+    if (field.inputType === 'select') {
+      input = document.createElement('select');
+      field.options.forEach(function (optionConfig) {
+        var option = document.createElement('option');
+        option.value = optionConfig.value;
+        option.textContent = optionConfig.label;
+        input.appendChild(option);
+      });
     } else {
       input = document.createElement('input');
       input.type = field.inputType || 'text';
@@ -200,25 +204,6 @@
 
     wrapper.appendChild(label);
     wrapper.appendChild(input);
-
-    if (field.inputType === 'datalist') {
-      var dataListId = field.id + 'Options';
-      var dataList = document.createElement('datalist');
-      dataList.id = dataListId;
-
-      // Future enhancement: expand `options` with dynamic data sources when
-      // this field needs to load its choices from configurable catalogs.
-      field.options.forEach(function (optionConfig) {
-        var option = document.createElement('option');
-        option.value = optionConfig.value;
-        option.label = optionConfig.label || optionConfig.value;
-        option.textContent = optionConfig.label || optionConfig.value;
-        dataList.appendChild(option);
-      });
-
-      input.setAttribute('list', dataListId);
-      wrapper.appendChild(dataList);
-    }
 
     if (field.helpText) {
       var helpText = createTextNode('span', 'ids-help-text', field.helpText);
@@ -349,6 +334,49 @@
   renderPrintCard(IDS_FIELDS);
 
   syncPrintPreview(IDS_FIELDS);
+
+  var productInput = document.getElementById('idsProduct');
+
+  function showProducts(products, selected) {
+    productInput.textContent = '';
+    products.forEach(function (name) {
+      var option = document.createElement('option');
+      option.value = name;
+      option.textContent = name;
+      productInput.appendChild(option);
+    });
+    productInput.value = selected;
+    productInput.dispatchEvent(new Event('change'));
+  }
+
+  function productError(error) {
+    idsSaveProduct.disabled = false;
+    idsProductStatus.textContent = 'No se pudo actualizar el catálogo: ' + (error.message || error);
+  }
+
+  idsSaveProduct.disabled = true;
+  idsProductStatus.textContent = 'Cargando productos...';
+  google.script.run.withSuccessHandler(function (products) {
+    showProducts(products, productInput.value);
+    idsSaveProduct.disabled = false;
+    idsProductStatus.textContent = '';
+  }).withFailureHandler(productError).getIdsProducts();
+
+  idsSaveProduct.addEventListener('click', function () {
+    var name = idsNewProduct.value.trim();
+    if (!name) {
+      idsProductStatus.textContent = 'Escribe un producto antes de guardarlo.';
+      return;
+    }
+    idsSaveProduct.disabled = true;
+    idsProductStatus.textContent = 'Guardando producto...';
+    google.script.run.withSuccessHandler(function (result) {
+      showProducts(result.products, result.name);
+      idsNewProduct.value = '';
+      idsSaveProduct.disabled = false;
+      idsProductStatus.textContent = 'Producto guardado para todos.';
+    }).withFailureHandler(productError).saveIdsProduct(name);
+  });
 
   function printIdsCard() {
     if (!idsForm.reportValidity()) {
