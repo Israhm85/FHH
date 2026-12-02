@@ -5,8 +5,9 @@
   var idsPrintArea = document.getElementById('idsPrintArea');
   var idsForm = document.getElementById('idsForm');
   var idsBtnPrint = document.getElementById('idsBtnPrint');
+  var idsAllergen = document.getElementById('idsAllergen');
 
-  if (!idsHeroField || !idsDetailsFields || !idsPrintArea || !idsForm || !idsBtnPrint) {
+  if (!idsHeroField || !idsDetailsFields || !idsPrintArea || !idsForm || !idsBtnPrint || !idsAllergen) {
     return;
   }
 
@@ -254,13 +255,11 @@
     if (!productField) {
       productField = {
         id: 'idsProductFallback',
-        label: 'Product / Producto',
         printClassName: 'ids-print-card__product-value'
       };
     }
     var productBlock = document.createElement('section');
     productBlock.className = 'ids-print-card__product';
-    productBlock.appendChild(createTextNode('div', 'ids-print-card__product-label', productField.label));
     var productValue = createTextNode('div', productField.printClassName || 'ids-print-card__product-value', '\u00A0');
     productValue.id = productField.id + 'Display';
     productBlock.appendChild(productValue);
@@ -280,6 +279,7 @@
       detailsGrid.className += ' ids-print-card__details--partial-last-row';
     }
 
+    var qtyCell;
     detailFields.forEach(function (field, detailIndex) {
       var cell = document.createElement('div');
       cell.className = 'ids-print-card__cell';
@@ -294,7 +294,23 @@
       cellValue.id = field.id + 'Display';
       cell.appendChild(cellValue);
       detailsGrid.appendChild(cell);
+      if (field.id === 'idsQty') {
+        qtyCell = cell;
+      }
     });
+
+    var allergenCell = createTextNode('div', 'ids-print-card__cell ids-print-card__cell--last-column ids-print-card__cell--last-row ids-print-card__allergen', 'ALÉRGENO');
+    detailsGrid.appendChild(allergenCell);
+
+    function updateAllergen() {
+      allergenCell.hidden = !idsAllergen.checked;
+      if (qtyCell) {
+        qtyCell.classList.toggle('ids-print-card__cell--last-column', !idsAllergen.checked);
+      }
+    }
+
+    updateAllergen();
+    idsAllergen.addEventListener('change', updateAllergen);
 
     printCard.appendChild(topRow);
     printCard.appendChild(productBlock);

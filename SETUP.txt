@@ -105,6 +105,14 @@ Para actualizar una web app versionada: Deploy -> Manage deployments ->
 Edit -> New version -> Deploy, conservando los controles de acceso.
 Esta implementación no realiza ningún despliegue ni impresión real.
 
+Para actualizar el formulario y placard de IDs, copiar juntos los archivos
+placard.html, IdsApp.html e IdsStyles.html de la misma versión al proyecto
+Apps Script y guardar los tres. IdsStyles.html contiene el diseño del
+formulario y los estilos de impresión; sin él se muestran sin formato y el
+área de impresión queda visible en pantalla. Abrir o recargar el despliegue
+de prueba /dev después de guardar. Para la URL de producción, crear una
+versión nueva mediante Deploy -> Manage deployments -> Edit -> New version.
+
 Fechas y formato esperado de hoja
 ---------------------------------
 La fecha viaja como ISO YYYY-MM-DD; se muestra además MM/DD/YYYY.
