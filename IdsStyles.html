@@ -356,8 +356,11 @@ body[data-client="ids"] {
   }
 
   body[data-client="ids"] .ids-print-card {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
     max-width: none;
     width: 100%;
+    height: calc(100vh - 8mm);
     min-height: 0;
     margin: 0;
     border-width: 3px;
@@ -376,6 +379,10 @@ body[data-client="ids"] {
   }
 
   body[data-client="ids"] .ids-print-card__product {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
     padding: 20px;
   }
 
@@ -384,8 +391,11 @@ body[data-client="ids"] {
   }
 
   body[data-client="ids"] .ids-print-card__product-value {
-    min-height: 94px;
+    display: block;
+    width: 100%;
+    min-height: 0;
     font-size: 64px;
+    overflow-wrap: anywhere;
   }
 
   body[data-client="ids"] .ids-print-card__cell {
