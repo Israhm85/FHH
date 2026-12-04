@@ -114,6 +114,12 @@ de prueba /dev después de guardar. Para la URL de producción, crear una
 versión nueva mediante Deploy -> Manage deployments -> Edit -> New version.
 El área del nombre del producto ocupa el espacio disponible de la hoja al
 imprimir, conservando el encabezado y los datos en la parte inferior.
+El campo opcional Alérgeno / Allergen permite escribir el alérgeno; aparece
+junto a Qty en el placard, con su encabezado y valor separados. Si se deja
+vacío, la casilla se imprime en blanco.
+El catálogo de Chef Haks también incluye Organic Rainbow Carrots y Korean
+Style Chicken Power Bowls. Para recuperarlos en Apps Script, actualizar
+ChefHaksApp.html junto con los archivos indicados arriba.
 
 Fechas y formato esperado de hoja
 ---------------------------------
