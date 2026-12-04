@@ -29,7 +29,7 @@ class Element {
 
 test('IDs print card shows one product heading and updates the product value', () => {
   const roots = Object.fromEntries(
-    ['idsHeroField', 'idsDetailsFields', 'idsPrintArea', 'idsForm', 'idsBtnPrint', 'idsAllergen']
+    ['idsHeroField', 'idsDetailsFields', 'idsPrintArea', 'idsForm', 'idsBtnPrint']
       .map(id => [id, Object.assign(new Element(), { id })])
   );
   function findById(id, element) {
@@ -56,19 +56,20 @@ test('IDs print card shows one product heading and updates the product value', (
   const qty = details.children[6];
   const allergen = details.children[7];
   assert.equal(qty.children[0].textContent, 'Qty');
-  assert.equal(allergen.textContent, 'ALÉRGENO');
-  assert.equal(allergen.hidden, true);
-  assert.match(qty.className, /ids-print-card__cell--last-column/);
-
-  roots.idsAllergen.checked = true;
-  roots.idsAllergen.fire('change');
-  assert.equal(allergen.hidden, false);
+  assert.equal(allergen.children[0].textContent, 'Alérgeno / Allergen');
+  assert.equal(allergen.children[1].textContent, '\u00a0');
   assert.doesNotMatch(qty.className, /ids-print-card__cell--last-column/);
+  assert.match(allergen.className, /ids-print-card__cell--last-column/);
+  assert.match(allergen.className, /ids-print-card__cell--last-row/);
 
-  roots.idsAllergen.checked = false;
-  roots.idsAllergen.fire('change');
-  assert.equal(allergen.hidden, true);
-  assert.match(qty.className, /ids-print-card__cell--last-column/);
+  const allergenInput = document.getElementById('idsAllergen');
+  assert.equal(allergenInput.required, undefined);
+  allergenInput.value = 'Milk / Leche';
+  allergenInput.fire('input');
+  assert.equal(allergen.children[1].textContent, 'Milk / Leche');
+  allergenInput.value = '';
+  allergenInput.fire('change');
+  assert.equal(allergen.children[1].textContent, '\u00a0');
 
   const input = document.getElementById('idsProduct');
   input.value = 'red bell pepper';
