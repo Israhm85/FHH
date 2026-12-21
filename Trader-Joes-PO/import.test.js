@@ -122,6 +122,22 @@ test('imports Kentucky mixing center alongside other locations without duplicate
   assert.throws(() => c.tjParseOrder_(kentucky.replace('6450-KENTUCKY', '6450-TEXAS')), /ambigua/);
 });
 
+test('imports every East Coast destination in the placard catalog together', () => {
+  const c = load();
+  const catalog = fs.readFileSync(path.join(__dirname, '..', 'placard.html'), 'utf8')
+    .match(/<select id="destination" required>([\s\S]*?)<\/select>/)[1];
+  const locations = [...catalog.matchAll(/<option value="([^"]+)"/g)].map(match => match[1]);
+  const messages = locations.map((location, i) => body(1, `00${i + 1}`)
+    .replace('WCD PALMDALE 5028 / 5028-PALMDALE XDOCK',
+      `TRADER JOE'S ${location} MIXING CENTER / 6450-${location}`));
+  const { ss, cells, writes } = setup(c, messages);
+  assert.match(c.tjImport_(ss, null, null, now), new RegExp(`Filas nuevas: ${locations.length}`));
+  assert.deepEqual(cells.slice(1).map(row => row[2]), [...locations].sort());
+  assert.ok(cells.slice(1).every(row => c.Utilities.formatDate(row[1], 'America/Los_Angeles') === '2026-11-28'));
+  assert.match(c.tjImport_(ss, null, null, now), /Filas nuevas: 0/);
+  assert.equal(writes.length, locations.length);
+});
+
 test('rejects invalid or incomplete orders rather than misclassifying them', () => {
   const c = load();
   for (const invalid of [

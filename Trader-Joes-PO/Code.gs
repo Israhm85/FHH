@@ -289,7 +289,7 @@ function tjParseOrder_(body) {
   var po = field('P\\.O\\.');
   if (!/^\d+$/.test(po)) throw new Error('P.O. no numérico: ' + po);
   var locationText = field('DELIVER TO').toUpperCase();
-  var matches = locationText.match(/\b(?:PALMDALE|FONTANA|STOCKTON|SACRAMENTO|LACEY|ARIZONA|TEXAS|COLORADO|KENTUCKY)\b/g) || [];
+  var matches = locationText.match(/\b(?:PALMDALE|FONTANA|STOCKTON|SACRAMENTO|LACEY|ARIZONA|TEXAS|COLORADO|MINOOKA|DAYTONA|HARTFORD|CAROLINE|KENTUCKY|NAZARETH|NEW YORK)\b/g) || [];
   matches = matches.filter(function(value, index) { return matches.indexOf(value) === index; });
   if (matches.length !== 1) throw new Error('Ubicación desconocida o ambigua: ' + locationText);
   var arrive = tjArrivalFromBody_(body);
