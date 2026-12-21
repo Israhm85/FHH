@@ -133,9 +133,28 @@ test('imports every East Coast destination in the placard catalog together', () 
   const { ss, cells, writes } = setup(c, messages);
   assert.match(c.tjImport_(ss, null, null, now), new RegExp(`Filas nuevas: ${locations.length}`));
   assert.deepEqual(cells.slice(1).map(row => row[2]), [...locations].sort());
+  assert.ok(cells.slice(1).every(row => row[4] === 'East Coast'));
   assert.ok(cells.slice(1).every(row => c.Utilities.formatDate(row[1], 'America/Los_Angeles') === '2026-11-28'));
   assert.match(c.tjImport_(ss, null, null, now), /Filas nuevas: 0/);
   assert.equal(writes.length, locations.length);
+});
+
+test('corrects imported East Coast types without duplicating POs or changing other cells', () => {
+  const c = load();
+  const existing = [
+    ['2026-11-27', '2026-11-28', 'NAZARETH', '001', 'Demo', 'Holiday Side Corn Pudding', 1, 'CASES', 'keep note'],
+    ['2026-11-27', '2026-11-28', 'NEW YORK', '002', 'Regular', 'Holiday Side Corn Pudding', 1, 'CASES', 'other note'],
+    ['2026-11-27', '2026-11-28', 'PALMDALE', '003', 'Demo', 'Holiday Side Corn Pudding', 1, 'CASES', 'demo note']
+  ];
+  const messages = existing.map(row => body(1, row[3]).replaceAll('PALMDALE', row[2]));
+  const before = existing.map(row => row.filter((_, i) => i !== 4));
+  const { ss, cells, writes, formatting } = setup(c, messages, existing);
+  assert.match(c.tjImport_(ss, null, null, now), /Filas nuevas: 0.*sin cambios: 3.*no modificados\): ninguno/);
+  assert.deepEqual(cells.slice(1).map(row => row[4]), ['East Coast', 'East Coast', 'Demo']);
+  assert.deepEqual(cells.slice(1).map(row => row.filter((_, i) => i !== 4)), before);
+  assert.deepEqual(Array.from(formatting.find(item => item.kind === 'backgrounds').value, row => row[0]),
+    ['#f8fafc', '#ffffff', '#fef3c9']);
+  assert.equal(writes.length, 0);
 });
 
 test('rejects invalid or incomplete orders rather than misclassifying them', () => {

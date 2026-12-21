@@ -147,9 +147,19 @@ function tjSortKeys_(sheet, timezone) {
   });
 }
 
+function tjIsEastCoast_(location) {
+  return /^(MINOOKA|DAYTONA|HARTFORD|CAROLINE|KENTUCKY|NAZARETH|NEW YORK)$/.test(String(location).trim().toUpperCase());
+}
+
 function tjSortAndHighlight_(sheet, timezone) {
   var keys = tjSortKeys_(sheet, timezone);
   if (!keys.length) return;
+  var orders = sheet.getRange(2, 3, keys.length, 3).getDisplayValues();
+  orders.forEach(function(row, i) {
+    if (tjIsEastCoast_(row[0]) && /^(demo|regular)$/i.test(String(row[2]).trim())) {
+      sheet.getRange(i + 2, 5, 1, 1).setValues([['East Coast']]);
+    }
+  });
   var helper = sheet.getMaxColumns() + 1;
   sheet.insertColumnAfter(helper - 1);
   try {
@@ -316,7 +326,8 @@ function tjParseOrder_(body) {
     return { sku: key, product: TJ_PRODUCTS[normalizedName] || name.replace(/\s+/g, ' '),
       qty: quantity, uom: qty[1].toUpperCase() === 'CASE' ? 'CASES' : 'UNITS' };
   });
-  return { po: po, location: matches[0], arrive: arrive, type: items.length < 8 ? 'Demo' : 'Regular', items: items };
+  return { po: po, location: matches[0], arrive: arrive,
+    type: tjIsEastCoast_(matches[0]) ? 'East Coast' : (items.length < 8 ? 'Demo' : 'Regular'), items: items };
 }
 
 function tjArrivalFromBody_(body) {
@@ -363,6 +374,8 @@ function tjOrderSignature_(order) {
 
 function tjExistingSignature_(row, displayed, timezone) {
   var date = row[1] instanceof Date ? Utilities.formatDate(row[1], timezone, 'yyyy-MM-dd') : String(displayed[1]).trim();
-  return JSON.stringify([date, String(displayed[2]).trim(), String(displayed[4]).trim(),
+  var type = String(displayed[4]).trim();
+  if (tjIsEastCoast_(displayed[2]) && /^(demo|regular)$/i.test(type)) type = 'East Coast';
+  return JSON.stringify([date, String(displayed[2]).trim(), type,
     String(displayed[5]).trim(), Number(row[6]), String(displayed[7]).trim()]);
 }
