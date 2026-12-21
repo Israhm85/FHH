@@ -109,6 +109,19 @@ test('seven products are demo and eight are regular; each quantities are units',
   assert.equal(order.items[0].uom, 'UNITS');
 });
 
+test('imports Kentucky mixing center alongside other locations without duplicates', () => {
+  const c = load();
+  const kentucky = body(1, '0001').replace('WCD PALMDALE 5028 / 5028-PALMDALE XDOCK',
+    "TRADER JOE'S KENTUCKY MIXING CENTER / 6450-KENTUCKY");
+  const { ss, cells, writes } = setup(c, [kentucky, body(1, '0002')]);
+  assert.match(c.tjImport_(ss, null, null, now), /Filas nuevas: 2/);
+  assert.deepEqual(cells.slice(1).map(row => [row[2], row[3]]), [['KENTUCKY', '0001'], ['PALMDALE', '0002']]);
+  assert.equal(c.Utilities.formatDate(cells[1][1], 'America/Los_Angeles'), '2026-11-28');
+  assert.match(c.tjImport_(ss, null, null, now), /Filas nuevas: 0.*sin cambios: 2/);
+  assert.equal(writes.length, 2);
+  assert.throws(() => c.tjParseOrder_(kentucky.replace('6450-KENTUCKY', '6450-TEXAS')), /ambigua/);
+});
+
 test('rejects invalid or incomplete orders rather than misclassifying them', () => {
   const c = load();
   for (const invalid of [
