@@ -26,19 +26,20 @@ function load() {
   return context;
 }
 
-function setup(context, messages, existing = [
-  ['', '', '', '', 'Regular', '', '', '', ''],
-  ['', '', '', '', 'Regular', '', '', '', '']
-]) {
+function setup(context, messages, existing = []) {
   const header = ['PROD_DATE', 'ARRIVE_DATE', 'LOCATION', 'PO_NUMBER', 'ORDER_TYPE', 'PRODUCT', 'QTY', 'UOM', 'NOTES'];
   const cells = [header, ...existing];
   const writes = [];
   const formatting = [];
   const queries = [];
   let maxRows = 100;
+  let maxColumns = Math.max(9, ...existing.map(row => row.length));
   const sheet = {
     getLastRow: () => cells.length,
     getMaxRows: () => maxRows,
+    getMaxColumns: () => maxColumns,
+    insertColumnAfter: () => { maxColumns++; },
+    deleteColumn: column => { cells.forEach(row => row.splice(column - 1, 1)); maxColumns--; },
     getRowHeight: row => row === 2 ? 26 : 27,
     setRowHeight: (row, value) => formatting.push({ kind: 'height', row, value }),
     insertRowsAfter: (_, n) => { maxRows += n; },
@@ -57,7 +58,18 @@ function setup(context, messages, existing = [
         setBorder: (...args) => { formatting.push({ kind: 'border', row, args }); },
         setFontWeight: weight => { formatting.push({ kind: 'weight', row, weight }); },
         setNumberFormat: () => {},
-        setValues: rows => { writes.push(...rows); cells.push(...rows); }
+        setValues: rows => {
+          if (col === 1 && numCols === 9) writes.push(...rows);
+          rows.forEach((values, i) => {
+            if (!cells[row - 1 + i]) cells[row - 1 + i] = Array(9).fill('');
+            values.forEach((value, j) => { cells[row - 1 + i][col - 1 + j] = value; });
+          });
+        },
+        sort: ({ column }) => {
+          const sorted = cells.slice(row - 1, row - 1 + numRows).sort((a, b) =>
+            a[column - 1] < b[column - 1] ? -1 : a[column - 1] > b[column - 1] ? 1 : 0);
+          cells.splice(row - 1, numRows, ...sorted);
+        }
       };
     }
   };
@@ -122,55 +134,32 @@ test('imports once, preserves PO leading zero and warns on changed existing PO',
   assert.equal(c.Utilities.formatDate(writes[0][1], 'America/Los_Angeles'), '2026-11-28');
   assert.match(c.tjImport_(ss, '2026-11-28', '2026-11-28', now), /sin cambios: 1/);
   assert.equal(writes.length, 1);
-  cells[3][6] = 9;
+  cells[1][6] = 9;
   assert.match(c.tjImport_(ss, '2026-11-28', '2026-11-28', now), /diferencias \(no modificados\): 0160295112/);
-  assert.equal(cells[3][6], 9);
+  assert.equal(cells[1][6], 9);
   assert.equal(writes.length, 1);
 });
 
-test('formats new regular and demo rows using alternating templates without altering values', () => {
+test('highlights only demo rows after sorting', () => {
   const c = load();
   const { ss, writes, formatting } = setup(c, [body(8, '0160295111'), body()]);
   c.tjImport_(ss, '2026-11-28', '2026-11-28', now);
   assert.equal(writes.length, 9);
-  assert.deepEqual(formatting.filter(f => f.kind === 'copy').map(f => [f.source, f.row]),
-    [[2, 4], [3, 5], [2, 6], [3, 7], [2, 8], [3, 9], [2, 10], [3, 11], [2, 12]]);
   const colors = formatting.find(f => f.kind === 'backgrounds').value;
   assert.deepEqual(Array.from(colors, row => row[0]), [
     '#f8fafc', '#ffffff', '#f8fafc', '#ffffff', '#f8fafc', '#ffffff', '#f8fafc', '#ffffff', '#fef3c9'
   ]);
-  assert.deepEqual(Array.from(formatting.find(f => f.kind === 'alignments').value[0]),
-    ['center', 'center', 'center', 'center', 'center', 'left', 'right', 'left', 'left']);
-  assert.equal(formatting.find(f => f.kind === 'border').args[6], '#cbd5e0');
-  assert.equal(formatting.find(f => f.kind === 'vertical').value, 'middle');
-  assert.deepEqual(formatting.filter(f => f.kind === 'weight').map(f => [f.row, f.weight]), [[12, 'bold']]);
-  assert.deepEqual(formatting.filter(f => f.kind === 'height').slice(0, 2).map(f => [f.row, f.value]), [[4, 26], [5, 27]]);
 });
 
-test('existing rows retain values and number formats while restoring alternating colors', () => {
+test('new rows copy the formatting of a regular row even when earlier rows are demos', () => {
   const c = load();
   const original = [
-    ['', '', '', '', 'Regular', '', '', '', ''],
-    ['', '', '', '', 'Regular', '', '', '', ''],
-    ['date', 'date', 'PALMDALE', '000123', 'Demo', 'Corn', 1, 'CASES', 'nota'],
-    ['date', 'date', 'LACEY', '000124', 'Regular', 'Corn', 9, 'CASES', '']
+    ['2026-11-26', '2026-11-27', 'PALMDALE', '000123', 'Demo', 'Corn', 1, 'CASES', 'nota'],
+    ['2026-11-26', '2026-11-27', 'LACEY', '000124', 'Regular', 'Corn', 9, 'CASES', '']
   ];
-  const { sheet, cells, formatting } = setup(c, [], original);
-  const before = JSON.stringify(cells);
-  assert.equal(c.tjFormatRows_(sheet, 4, ['Demo', 'Regular'], true), true);
-  assert.equal(JSON.stringify(cells), before);
-  assert.deepEqual(Array.from(formatting.find(f => f.kind === 'backgrounds').value, r => r[0]), ['#fef3c9', '#ffffff']);
-  assert.equal(formatting.find(f => f.kind === 'weight').row, 4);
-  assert.equal(formatting.find(f => f.kind === 'numberFormats').value[0][3], 'original');
-});
-
-test('missing regular templates never copies demo formatting to other orders', () => {
-  const c = load();
-  const { ss, writes, formatting } = setup(c, [body()], []);
-  const result = c.tjImport_(ss, '2026-11-28', '2026-11-28', now);
-  assert.match(result, /No se aplicó el formato/);
-  assert.equal(writes.length, 1);
-  assert.equal(formatting.length, 0);
+  const { ss, formatting } = setup(c, [body()], original);
+  c.tjImport_(ss, '2026-11-28', '2026-11-28', now);
+  assert.deepEqual(formatting.filter(f => f.kind === 'copy').map(f => [f.source, f.row]), [[3, 4]]);
 });
 
 test('conflicting or malformed messages block all writes', () => {
@@ -222,8 +211,6 @@ test('does not duplicate existing POs or identical emails even when ARRIVE and r
 test('existing numeric PO without leading zero prevents duplication and preserves the existing row', () => {
   const c = load();
   const existing = [
-    ['', '', '', '', 'Regular', '', '', '', ''],
-    ['', '', '', '', 'Regular', '', '', '', ''],
     [new Date('2026-11-27T20:00:00Z'), new Date('2026-11-28T20:00:00Z'), 'PALMDALE',
       160295112, 'Demo', 'Holiday Side Corn Pudding', 1, 'CASES', 'nota']
   ];
@@ -250,4 +237,106 @@ test('out-of-range orders do not block import, but missing or ambiguous ARRIVE b
     assert.throws(() => c.tjImport_(batch.ss, '2026-11-28', '2026-11-28', now));
     assert.equal(batch.writes.length, 0);
   }
+});
+
+ test('sorts existing and new rows by adjusted arrival, location and PO without changing arrivals', () => {
+   const c = load();
+   const existing = [
+     ['2026-11-29', '2026-11-30', 'PALMDALE', '003', 'Demo', 'Corn', 1, 'CASES', 'keep note', 'keep extra'],
+     ['2026-12-01', '2026-12-02', 'TEXAS', '005', 'Regular', 'Corn', 1, 'CASES', '', 'texas extra'],
+     ['2026-11-30', '2026-12-01', 'LACEY', '004', 'Regular', 'Corn', 1, 'CASES', '', 'lacey extra']
+   ];
+   const messages = [
+     body(1, '002').replaceAll('PALMDALE', 'COLORADO').replace('11/28/26', '12/02/26'),
+     body(1, '001').replaceAll('PALMDALE', 'COLORADO').replace('11/28/26', '12/02/26'),
+     body(1, '006').replaceAll('PALMDALE', 'TEXAS').replace('11/28/26', '12/03/26')
+   ];
+   const { ss, cells, writes, formatting } = setup(c, messages, existing);
+   assert.match(c.tjImport_(ss, null, null, now), /Filas nuevas: 3/);
+   assert.deepEqual(cells.slice(1).map(row => [row[2], row[3], row[9] || '']), [
+     ['COLORADO', '001', ''], ['COLORADO', '002', ''], ['PALMDALE', '003', 'keep extra'],
+     ['TEXAS', '005', 'texas extra'], ['LACEY', '004', 'lacey extra'], ['TEXAS', '006', '']
+   ]);
+   assert.equal(cells[3][8], 'keep note');
+   assert.equal(cells[4][1], '2026-12-02');
+   assert.equal(c.Utilities.formatDate(cells[1][1], 'America/Los_Angeles'), '2026-12-02');
+   assert.deepEqual(Array.from(formatting.filter(f => f.kind === 'backgrounds').at(-1).value, row => row[0]),
+     ['#fef3c9', '#fef3c9', '#fef3c9', '#ffffff', '#f8fafc', '#fef3c9']);
+   assert.match(c.tjImport_(ss, null, null, now), /Filas nuevas: 0.*sin cambios: 3/);
+   assert.equal(writes.length, 3);
+   assert.deepEqual(cells.slice(1).map(row => row[3]), ['001', '002', '003', '005', '004', '006']);
+ });
+
+ test('rejects invalid existing dates before writing orders', () => {
+   const c = load();
+   const { ss, writes } = setup(c, [body()], [
+     ['2026-11-27', 'bad', 'TEXAS', '1', 'Regular', 'Corn', 1, 'CASES', '']
+   ]);
+   assert.throws(() => c.tjImport_(ss, null, null, now), /ARRIVE_DATE inválido en la fila 2/);
+   assert.equal(writes.length, 0);
+ });
+
+ test('does not copy demo bold formatting to a new regular row', () => {
+   const c = load();
+   const { ss, formatting } = setup(c, [body(8)], [
+     ['2026-11-27', '2026-11-28', 'LACEY', '1', 'Demo', 'Corn', 1, 'CASES', '']
+   ]);
+   c.tjImport_(ss, null, null, now);
+   assert.deepEqual(formatting.filter(item => item.kind === 'weight').map(item => item.weight), Array(8).fill('normal'));
+ });
+
+ test('scheduled import releases its lock and reports unresolved differences', () => {
+  const c = load();
+  const { ss } = setup(c, []);
+  let released = false;
+  c.LockService = { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => { released = true; } }) };
+  c.PropertiesService = { getScriptProperties: () => ({ getProperty: () => 'spreadsheet-id' }) };
+  c.SpreadsheetApp.openById = () => ss;
+  c.console = { log: () => {} };
+  c.tjImport_ = () => 'PO existentes con diferencias (no modificados): 123.';
+  assert.throws(() => c.actualizarPedidosTraderJoes(), /terminó con advertencias/);
+  assert.equal(released, true);
+});
+
+test('automatic activation replaces its own triggers and uses Los Angeles time', () => {
+  const c = load();
+  const { ss } = setup(c, []);
+  ss.getId = () => 'spreadsheet-id';
+  const properties = {};
+  c.PropertiesService = { getScriptProperties: () => ({
+    getProperty: key => properties[key],
+    setProperty: (key, value) => { properties[key] = value; },
+    deleteProperty: key => { delete properties[key]; }
+  }) };
+  c.LockService = { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) };
+  c.SpreadsheetApp.getActiveSpreadsheet = () => ss;
+  c.SpreadsheetApp.getUi = () => ({ alert: () => {}, ButtonSet: { OK: 'OK' } });
+  const triggers = [{ getHandlerFunction: () => 'actualizarPedidosTraderJoes' },
+    { getHandlerFunction: () => 'unrelated' }];
+  const scheduled = [];
+  c.ScriptApp = {
+    getProjectTriggers: () => [...triggers],
+    deleteTrigger: trigger => triggers.splice(triggers.indexOf(trigger), 1),
+    newTrigger: handler => {
+      const spec = { handler };
+      const builder = {
+        timeBased: () => builder, everyDays: value => { spec.days = value; return builder; },
+        atHour: value => { spec.hour = value; return builder; },
+        inTimezone: value => { spec.timezone = value; return builder; },
+        create: () => { const trigger = { getHandlerFunction: () => handler }; triggers.push(trigger); scheduled.push(spec); return trigger; }
+      };
+      return builder;
+    }
+  };
+  c.activarActualizacionTraderJoes();
+  assert.equal(properties.TJ_SPREADSHEET_ID, 'spreadsheet-id');
+  assert.deepEqual(scheduled, [
+    { handler: 'actualizarPedidosTraderJoes', days: 1, hour: 11, timezone: 'America/Los_Angeles' },
+    { handler: 'actualizarPedidosTraderJoes', days: 1, hour: 22, timezone: 'America/Los_Angeles' }
+  ]);
+  assert.equal(triggers.length, 3);
+  c.desactivarActualizacionTraderJoes();
+  assert.equal(triggers.length, 1);
+  assert.equal(triggers[0].getHandlerFunction(), 'unrelated');
+  assert.equal(properties.TJ_SPREADSHEET_ID, undefined);
 });
