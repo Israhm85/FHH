@@ -1,5 +1,10 @@
 var TJ_HEADERS = ['PROD_DATE', 'ARRIVE_DATE', 'LOCATION', 'PO_NUMBER', 'ORDER_TYPE', 'PRODUCT', 'QTY', 'UOM', 'NOTES'];
 var TJ_LABEL = '[TRJO]';
+var TJ_RECEIPTS = 'Recepciones PO';
+var TJ_CONSOLIDATED = 'Concentrado PO';
+var TJ_RECEIPT_HEADERS = ['PO_KEY', 'FECHA_RECEPCION'];
+var TJ_CONSOLIDATED_HEADERS = ['FECHA_RECEPCION'].concat(TJ_HEADERS);
+var TJ_SPREADSHEET_PROPERTY = 'TJ_SPREADSHEET_ID';
 var TJ_PRODUCTS = {
   'HOL SIDE CORN PUDDING': 'Holiday Side Corn Pudding',
   'HOL SIDE VANILLA BEAN WHIPPED SWEET POTATOES': 'Holiday Vanilla Bean Whipped Sweet Potatoes',
@@ -9,6 +14,8 @@ var TJ_PRODUCTS = {
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Trader Joe’s')
     .addItem('Importar PO de Gmail', 'importarPedidosTraderJoes')
+    .addItem('Activar actualización automática', 'activarActualizacionTraderJoes')
+    .addItem('Desactivar actualización automática', 'desactivarActualizacionTraderJoes')
     .addItem('Dar formato a filas existentes', 'formatearPedidosTraderJoes')
     .addToUi();
 }
@@ -22,7 +29,7 @@ function formatearPedidosTraderJoes() {
   if (!/^\d+$/.test(input) || !Number.isSafeInteger(first) || first < 4) {
     throw new Error('Introduce un número de fila entero desde la fila 4. Las filas 2 y 3 son las plantillas.');
   }
-  var lock = LockService.getDocumentLock();
+  var lock = LockService.getScriptLock();
   if (!lock.tryLock(30000)) throw new Error('Otra operación está en curso. Inténtalo nuevamente.');
   try {
     var sheet = tjDatos_(SpreadsheetApp.getActiveSpreadsheet());
@@ -90,7 +97,7 @@ function importarPedidosTraderJoes() {
   if (start.getSelectedButton() !== ui.Button.OK) return;
   var end = ui.prompt('Importar PO', 'Fecha final ARRIVE (AAAA-MM-DD), inclusive:', ui.ButtonSet.OK_CANCEL);
   if (end.getSelectedButton() !== ui.Button.OK) return;
-  var lock = LockService.getDocumentLock();
+  var lock = LockService.getScriptLock();
   if (!lock.tryLock(30000)) throw new Error('Otra importación está en curso. Inténtalo nuevamente.');
   try {
     var report = tjImport_(SpreadsheetApp.getActiveSpreadsheet(), start.getResponseText().trim(), end.getResponseText().trim());
@@ -100,14 +107,158 @@ function importarPedidosTraderJoes() {
   }
 }
 
+function activarActualizacionTraderJoes() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) throw new Error('Otra operación está en curso. Inténtalo nuevamente.');
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    tjDatos_(ss);
+    if (ss.getSpreadsheetTimeZone() !== 'America/Los_Angeles') {
+      throw new Error('Configura la zona horaria de la hoja como America/Los_Angeles.');
+    }
+    var props = PropertiesService.getScriptProperties();
+    var configuredId = props.getProperty(TJ_SPREADSHEET_PROPERTY);
+    if (configuredId && configuredId !== ss.getId()) throw new Error('Este proyecto ya está configurado para otra hoja.');
+    tjEnsureConsolidated_(ss, true);
+    var oldTriggers = ScriptApp.getProjectTriggers().filter(function(trigger) {
+      return trigger.getHandlerFunction() === 'actualizarPedidosTraderJoes';
+    });
+    var created = [];
+    try {
+      [11, 22].forEach(function(hour) {
+        created.push(ScriptApp.newTrigger('actualizarPedidosTraderJoes').timeBased()
+          .everyDays(1).atHour(hour).inTimezone('America/Los_Angeles').create());
+      });
+      props.setProperty(TJ_SPREADSHEET_PROPERTY, ss.getId());
+    } catch (e) {
+      created.forEach(function(trigger) { ScriptApp.deleteTrigger(trigger); });
+      throw e;
+    }
+    oldTriggers.forEach(function(trigger) { ScriptApp.deleteTrigger(trigger); });
+    SpreadsheetApp.getUi().alert('Actualización activada', 'Se ejecutará durante las horas de las 11 a. m. y 10 p. m. de Los Ángeles. Solo una cuenta debe activar los disparadores.', SpreadsheetApp.getUi().ButtonSet.OK);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function desactivarActualizacionTraderJoes() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) throw new Error('Otra operación está en curso. Inténtalo nuevamente.');
+  try {
+    ScriptApp.getProjectTriggers().forEach(function(trigger) {
+      if (trigger.getHandlerFunction() === 'actualizarPedidosTraderJoes') ScriptApp.deleteTrigger(trigger);
+    });
+    PropertiesService.getScriptProperties().deleteProperty(TJ_SPREADSHEET_PROPERTY);
+    SpreadsheetApp.getUi().alert('Actualización desactivada para esta cuenta.');
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function actualizarPedidosTraderJoes() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) throw new Error('Otra operación está en curso; revisa esta ejecución.');
+  try {
+    var id = PropertiesService.getScriptProperties().getProperty(TJ_SPREADSHEET_PROPERTY);
+    if (!id) throw new Error('Activa primero la actualización automática desde la hoja.');
+    var ss = SpreadsheetApp.openById(id);
+    tjEnsureConsolidated_(ss, false);
+    var result = tjImport_(ss, null, null);
+    console.log(result);
+    if (/PO existentes con diferencias \(no modificados\): (?!ninguno\.)|No se aplicó el formato/.test(result)) {
+      throw new Error('La importación terminó con advertencias: ' + result);
+    }
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function tjConsolidatedFormula_() {
+  return '=IF(COUNTIF(Datos!D2:D,"<>")=0,"",SORT(FILTER({ARRAYFORMULA(IFNA(VLOOKUP(REGEXREPLACE(TO_TEXT(Datos!D2:D),"^0+([0-9])","$1"),\'Recepciones PO\'!A2:B,2,FALSE),"")),Datos!A2:I},Datos!D2:D<>""),1,TRUE,4,TRUE,5,TRUE))';
+}
+
+function tjEnsureConsolidated_(ss, create) {
+  var receipts = ss.getSheetByName(TJ_RECEIPTS);
+  var view = ss.getSheetByName(TJ_CONSOLIDATED);
+  if (!receipts && !view && create) {
+    receipts = ss.insertSheet(TJ_RECEIPTS);
+    view = ss.insertSheet(TJ_CONSOLIDATED);
+    receipts.getRange(1, 1, 1, 2).setValues([TJ_RECEIPT_HEADERS]);
+    view.getRange(1, 1, 1, TJ_CONSOLIDATED_HEADERS.length).setValues([TJ_CONSOLIDATED_HEADERS]);
+    view.getRange(2, 1).setFormula(tjConsolidatedFormula_());
+    view.setFrozenRows(1);
+    tjFormatConsolidated_(view);
+  } else if (!receipts || !view ||
+      receipts.getRange(1, 1, 1, 2).getDisplayValues()[0].join('|') !== TJ_RECEIPT_HEADERS.join('|') ||
+      view.getRange(1, 1, 1, TJ_CONSOLIDATED_HEADERS.length).getDisplayValues()[0].join('|') !== TJ_CONSOLIDATED_HEADERS.join('|') ||
+      view.getRange(2, 1).getFormula() !== tjConsolidatedFormula_()) {
+    throw new Error('Las pestañas del concentrado faltan o fueron modificadas. Revisa antes de continuar.');
+  }
+  var needed = ss.getSheetByName('Datos').getLastRow() - view.getMaxRows();
+  if (needed > 0) {
+    var previous = view.getMaxRows();
+    view.insertRowsAfter(previous, needed);
+    tjFormatConsolidated_(view);
+  }
+  return receipts;
+}
+
+function tjFormatConsolidated_(view) {
+  view.getRange(2, 2, view.getMaxRows() - 1, 2).setNumberFormat('yyyy-mm-dd');
+  view.setConditionalFormatRules([SpreadsheetApp.newConditionalFormatRule()
+    .whenFormulaSatisfied('=$F2="Demo"').setBackground('#fef3c9').setBold(true)
+    .setRanges([view.getRange(2, 1, view.getMaxRows() - 1, TJ_CONSOLIDATED_HEADERS.length)]).build()]);
+}
+
+function tjReadReceipts_(sheet) {
+  var last = sheet.getLastRow();
+  var existing = {};
+  if (last > 1) {
+    sheet.getRange(2, 1, last - 1, 2).getDisplayValues().forEach(function(row, i) {
+      var key = tjPoKey_(row[0]);
+      if (!key || !/^\d{4}-\d{2}-\d{2}$/.test(row[1]) || existing[key]) {
+        throw new Error('Datos inválidos o duplicados en ' + TJ_RECEIPTS + ', fila ' + (i + 2) + '.');
+      }
+      tjParseIso_(row[1]);
+      existing[key] = { date: row[1], row: i + 2 };
+    });
+  }
+  return existing;
+}
+
+function tjSaveReceipts_(sheet, orders, existing) {
+  var last = sheet.getLastRow();
+  var additions = [];
+  Object.keys(orders).forEach(function(key) {
+    var date = orders[key].received;
+    if (!existing[key]) additions.push([key, date]);
+    else if (date < existing[key].date) sheet.getRange(existing[key].row, 2).setValue(date);
+  });
+  if (additions.length) {
+    var required = last + additions.length - sheet.getMaxRows();
+    if (required > 0) sheet.insertRowsAfter(sheet.getMaxRows(), required);
+    sheet.getRange(last + 1, 1, additions.length, 2).setNumberFormat('@');
+    sheet.getRange(last + 1, 1, additions.length, 2).setValues(additions);
+  }
+}
+
 function tjImport_(ss, start, end, now) {
-  tjParseIso_(start);
-  tjParseIso_(end);
-  if (start > end) throw new Error('La fecha inicial debe ser anterior o igual a la final.');
+  var automatic = start === null && end === null;
+  if (!automatic) {
+    tjParseIso_(start);
+    tjParseIso_(end);
+    if (start > end) throw new Error('La fecha inicial debe ser anterior o igual a la final.');
+  }
   var sheet = tjDatos_(ss);
   var timezone = ss.getSpreadsheetTimeZone();
   if (timezone !== 'America/Los_Angeles') {
     throw new Error('Configura la zona horaria de la hoja como America/Los_Angeles antes de importar.');
+  }
+  var receipts = ss.getSheetByName(TJ_RECEIPTS);
+  var receiptDates;
+  if (receipts || ss.getSheetByName(TJ_CONSOLIDATED)) {
+    receipts = tjEnsureConsolidated_(ss, false);
+    receiptDates = tjReadReceipts_(receipts);
   }
   var today = Utilities.formatDate(now || new Date(), timezone, 'yyyy-MM-dd');
   var receivedFrom = tjShiftDate_(today, -9);
@@ -127,7 +278,7 @@ function tjImport_(ss, start, end, now) {
         var order;
         try {
           var arrive = tjArrivalFromBody_(body);
-          if (arrive < start || arrive > end) return;
+          if (!automatic && (arrive < start || arrive > end)) return;
           order = tjParseOrder_(body);
         } catch (e) {
           throw new Error('No se pudo leer el correo ' + message.getId() + ': ' + e.message);
@@ -136,7 +287,12 @@ function tjImport_(ss, start, end, now) {
         if (orders[key] && tjOrderSignature_(orders[key]) !== tjOrderSignature_(order)) {
           throw new Error('El PO ' + order.po + ' aparece con datos distintos en los correos. Revisa antes de importar.');
         }
-        if (!orders[key]) orders[key] = order;
+        if (!orders[key]) {
+          order.received = date;
+          orders[key] = order;
+        } else if (date < orders[key].received) {
+          orders[key].received = date;
+        }
       });
     });
     offset += threads.length;
@@ -159,6 +315,7 @@ function tjImport_(ss, start, end, now) {
   var rows = [];
   var skipped = [];
   var changed = [];
+  var receivedOrders = {};
   var formatWarning = '';
   Object.keys(orders).sort().forEach(function(key) {
     var order = orders[key];
@@ -166,9 +323,13 @@ function tjImport_(ss, start, end, now) {
       var oldSignature = existing[key].slice().sort().join('\n');
       var newSignature = order.items.map(function(item) { return tjItemSignature_(order, item); }).sort().join('\n');
       if (oldSignature !== newSignature) changed.push(order.po);
-      else skipped.push(order.po);
+      else {
+        skipped.push(order.po);
+        receivedOrders[key] = order;
+      }
       return;
     }
+    receivedOrders[key] = order;
     order.items.forEach(function(item) {
       rows.push([tjSheetDate_(tjShiftDate_(order.arrive, -1), timezone), tjSheetDate_(order.arrive, timezone),
         order.location, order.po, order.type, item.product, item.qty, item.uom, '']);
@@ -185,7 +346,12 @@ function tjImport_(ss, start, end, now) {
     sheet.getRange(first, 1, rows.length, 2).setNumberFormat('yyyy-mm-dd');
     sheet.getRange(first, 1, rows.length, TJ_HEADERS.length).setValues(rows);
   }
-  return 'Correos revisados del ' + receivedFrom + ' al ' + today + '. ARRIVE del ' + start + ' al ' + end +
+  if (receipts) {
+    tjEnsureConsolidated_(ss, false);
+    tjSaveReceipts_(receipts, receivedOrders, receiptDates);
+  }
+  return 'Correos revisados del ' + receivedFrom + ' al ' + today +
+    (automatic ? '. Todos los ARRIVE' : '. ARRIVE del ' + start + ' al ' + end) +
     '. Filas nuevas: ' + rows.length + '. PO existentes sin cambios: ' + skipped.length +
     '. PO existentes con diferencias (no modificados): ' + (changed.join(', ') || 'ninguno') + '.' + formatWarning;
 }

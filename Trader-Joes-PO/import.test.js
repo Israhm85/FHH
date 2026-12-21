@@ -251,3 +251,166 @@ test('out-of-range orders do not block import, but missing or ambiguous ARRIVE b
     assert.equal(batch.writes.length, 0);
   }
 });
+
+function addConsolidated(context, ss) {
+  const original = ss.getSheetByName;
+  const sheets = {};
+  function makeSheet(name) {
+    const cells = [];
+    const formulas = {};
+    let maxRows = 100;
+    return {
+      cells,
+      getLastRow: () => cells.length,
+      getMaxRows: () => maxRows,
+      insertRowsAfter: (_, count) => { maxRows += count; },
+      setFrozenRows: () => {},
+      setConditionalFormatRules: () => {},
+      getRange(row, col, numRows = 1, numCols = 1) {
+        return {
+          getDisplayValues: () => Array.from({ length: numRows }, (_, i) =>
+            Array.from({ length: numCols }, (_, j) => String((cells[row - 1 + i] || [])[col - 1 + j] || ''))),
+          getFormula: () => formulas[`${row}:${col}`] || '',
+          setFormula: value => { formulas[`${row}:${col}`] = value; },
+          setNumberFormat: () => {},
+          setValue: value => { cells[row - 1][col - 1] = value; },
+          setValues: values => values.forEach((valuesRow, i) => {
+            if (!cells[row - 1 + i]) cells[row - 1 + i] = [];
+            valuesRow.forEach((value, j) => { cells[row - 1 + i][col - 1 + j] = value; });
+          })
+        };
+      }
+    };
+  }
+  ss.getSheetByName = name => sheets[name] || original(name);
+  ss.insertSheet = name => (sheets[name] = makeSheet(name));
+  const rule = {};
+  ['whenFormulaSatisfied', 'setBackground', 'setBold', 'setRanges'].forEach(method => {
+    rule[method] = () => rule;
+  });
+  rule.build = () => ({});
+  context.SpreadsheetApp.newConditionalFormatRule = () => rule;
+  context.tjEnsureConsolidated_(ss, true);
+  return sheets;
+}
+
+test('automatic import includes every arrival date and groups by earliest receipt without duplicates', () => {
+  const c = load();
+  const order = (po, location, arrive, date) => ({
+    text: body(1, po).replaceAll('PALMDALE', location).replace('11/28/26', arrive), date
+  });
+  const messages = [
+    order('0003', 'COLORADO', '11/25/26', '2026-11-23T18:00:00Z'),
+    order('0002', 'TEXAS', '11/25/26', '2026-11-23T19:00:00Z'),
+    order('0001', 'PALMDALE', '11/23/26', '2026-11-23T20:00:00Z')
+  ];
+  const { ss, writes } = setup(c, messages);
+  const sheets = addConsolidated(c, ss);
+  assert.match(c.tjImport_(ss, null, null, now), /Todos los ARRIVE.*Filas nuevas: 3/);
+  assert.deepEqual(writes.map(row => [row[2], c.Utilities.formatDate(row[1], 'America/Los_Angeles')]),
+    [['PALMDALE', '2026-11-23'], ['TEXAS', '2026-11-25'], ['COLORADO', '2026-11-25']]);
+  assert.deepEqual(sheets['Recepciones PO'].cells.slice(1).map(row => [...row]),
+    [['1', '2026-11-23'], ['2', '2026-11-23'], ['3', '2026-11-23']]);
+  messages.push(order('0002', 'TEXAS', '11/25/26', '2026-11-22T20:00:00Z'));
+  assert.match(c.tjImport_(ss, null, null, now), /Filas nuevas: 0.*sin cambios: 3/);
+  assert.equal(writes.length, 3);
+  assert.equal(sheets['Recepciones PO'].cells[2][1], '2026-11-22');
+  assert.match(sheets['Concentrado PO'].getRange(2, 1).getFormula(), /1,TRUE,4,TRUE,5,TRUE/);
+});
+
+test('manual imports also record receipt dates once the consolidated view is installed', () => {
+  const c = load();
+  const { ss } = setup(c, [body()]);
+  const sheets = addConsolidated(c, ss);
+  c.tjImport_(ss, '2026-11-28', '2026-11-28', now);
+  assert.deepEqual([...sheets['Recepciones PO'].cells[1]], ['160295112', '2026-11-23']);
+});
+
+test('consolidation rejects a missing or modified view rather than replacing it', () => {
+  const c = load();
+  const { ss } = setup(c, []);
+  const sheets = addConsolidated(c, ss);
+  sheets['Concentrado PO'].getRange(2, 1).setFormula('=1');
+  assert.throws(() => c.tjEnsureConsolidated_(ss, true), /faltan o fueron modificadas/);
+});
+
+test('invalid receipt metadata prevents any order writes', () => {
+  const c = load();
+  const { ss, writes } = setup(c, [body()]);
+  const sheets = addConsolidated(c, ss);
+  sheets['Recepciones PO'].getRange(2, 1, 1, 2).setValues([['123', 'invalid']]);
+  assert.throws(() => c.tjImport_(ss, null, null, now), /Datos inválidos/);
+  assert.equal(writes.length, 0);
+});
+
+test('a changed existing PO does not acquire the new email receipt date', () => {
+  const c = load();
+  const existing = [
+    ['', '', '', '', 'Regular', '', '', '', ''],
+    ['', '', '', '', 'Regular', '', '', '', ''],
+    [new Date('2026-11-27T20:00:00Z'), new Date('2026-11-28T20:00:00Z'), 'PALMDALE',
+      '0160295112', 'Demo', 'Holiday Side Corn Pudding', 9, 'CASES', '']
+  ];
+  const { ss } = setup(c, [body()], existing);
+  const sheets = addConsolidated(c, ss);
+  assert.match(c.tjImport_(ss, null, null, now), /diferencias \(no modificados\): 0160295112/);
+  assert.equal(sheets['Recepciones PO'].cells.length, 1);
+});
+
+test('scheduled import releases its lock and reports unresolved differences', () => {
+  const c = load();
+  const { ss } = setup(c, []);
+  addConsolidated(c, ss);
+  let released = false;
+  c.LockService = { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => { released = true; } }) };
+  c.PropertiesService = { getScriptProperties: () => ({ getProperty: () => 'spreadsheet-id' }) };
+  c.SpreadsheetApp.openById = () => ss;
+  c.console = { log: () => {} };
+  c.tjImport_ = () => 'PO existentes con diferencias (no modificados): 123.';
+  assert.throws(() => c.actualizarPedidosTraderJoes(), /terminó con advertencias/);
+  assert.equal(released, true);
+});
+
+test('automatic activation replaces its own triggers and uses Los Angeles time', () => {
+  const c = load();
+  const { ss } = setup(c, []);
+  addConsolidated(c, ss);
+  ss.getId = () => 'spreadsheet-id';
+  const properties = {};
+  c.PropertiesService = { getScriptProperties: () => ({
+    getProperty: key => properties[key],
+    setProperty: (key, value) => { properties[key] = value; },
+    deleteProperty: key => { delete properties[key]; }
+  }) };
+  c.LockService = { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) };
+  c.SpreadsheetApp.getActiveSpreadsheet = () => ss;
+  c.SpreadsheetApp.getUi = () => ({ alert: () => {}, ButtonSet: { OK: 'OK' } });
+  const triggers = [{ getHandlerFunction: () => 'actualizarPedidosTraderJoes' },
+    { getHandlerFunction: () => 'unrelated' }];
+  const scheduled = [];
+  c.ScriptApp = {
+    getProjectTriggers: () => [...triggers],
+    deleteTrigger: trigger => triggers.splice(triggers.indexOf(trigger), 1),
+    newTrigger: handler => {
+      const spec = { handler };
+      const builder = {
+        timeBased: () => builder, everyDays: value => { spec.days = value; return builder; },
+        atHour: value => { spec.hour = value; return builder; },
+        inTimezone: value => { spec.timezone = value; return builder; },
+        create: () => { const trigger = { getHandlerFunction: () => handler }; triggers.push(trigger); scheduled.push(spec); return trigger; }
+      };
+      return builder;
+    }
+  };
+  c.activarActualizacionTraderJoes();
+  assert.equal(properties.TJ_SPREADSHEET_ID, 'spreadsheet-id');
+  assert.deepEqual(scheduled, [
+    { handler: 'actualizarPedidosTraderJoes', days: 1, hour: 11, timezone: 'America/Los_Angeles' },
+    { handler: 'actualizarPedidosTraderJoes', days: 1, hour: 22, timezone: 'America/Los_Angeles' }
+  ]);
+  assert.equal(triggers.length, 3);
+  c.desactivarActualizacionTraderJoes();
+  assert.equal(triggers.length, 1);
+  assert.equal(triggers[0].getHandlerFunction(), 'unrelated');
+  assert.equal(properties.TJ_SPREADSHEET_ID, undefined);
+});
