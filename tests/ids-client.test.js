@@ -22,9 +22,13 @@ class Element {
   }
   appendChild(child) { this.children.push(child); return child; }
   setAttribute(name, value) { this[name] = value; }
+  removeAttribute(name) { delete this[name]; }
   addEventListener(name, callback) { (this.listeners[name] ||= []).push(callback); }
-  setCustomValidity() {}
-  fire(name) { (this.listeners[name] || []).forEach(callback => callback({ preventDefault() {} })); }
+  setCustomValidity(message) { this.customValidity = message; }
+  dispatchEvent(event) { this.fire(event.type, event); return true; }
+  fire(name, event = {}) {
+    (this.listeners[name] || []).forEach(callback => callback({ preventDefault() {}, ...event }));
+  }
 }
 
 test('IDs form renders the requested options and updates the print card', () => {
@@ -44,7 +48,13 @@ test('IDs form renders the requested options and updates the print card', () => 
     getElementById: id => Object.values(roots).map(root => findById(id, root)).find(Boolean)
   };
   const source = fs.readFileSync(path.join(__dirname, '..', 'IdsApp.html'), 'utf8');
-  vm.runInNewContext(source.replace(/<\/?script>/gi, ''), { document, window: {} });
+  vm.runInNewContext(source.replace(/<\/?script>/gi, ''), {
+    document,
+    window: { setTimeout: callback => callback() },
+    Event: class {
+      constructor(type) { this.type = type; }
+    }
+  });
 
   const [header, product, details] = roots.idsPrintArea.children[0].children;
   assert.equal(header.children[0].textContent, 'PRODUCT / PRODUCTO');
@@ -71,17 +81,11 @@ test('IDs form renders the requested options and updates the print card', () => 
   allergenInput.fire('change');
   assert.equal(allergen.children[1].textContent, '\u00a0');
 
-  const productSelect = document.getElementById('idsProduct');
-  assert.equal(productSelect.tagName, 'SELECT');
-  assert.equal(productSelect.children.length, 83);
-  assert.deepEqual(
-    productSelect.children.slice(0, 3).map(option => option.value),
-    [
-      'IQF COOKED WHITE RICE (U.S.D.A.)',
-      'IQF COOKED BLACK BEANS (U.S.D.A.)',
-      'YELLOW CORN PUREE'
-    ]
-  );
+  const productInput = document.getElementById('idsProduct');
+  assert.equal(productInput.tagName, 'INPUT');
+  const productList = document.getElementById('idsProductListbox');
+  assert.equal(productList.children.length, 83);
+  assert.equal(productList.hidden, true);
   const vendorInput = document.getElementById('idsVendor');
   assert.equal(vendorInput.value, 'SEENERGY FOODS');
   assert.equal(vendorInput.children.length, 0);
@@ -90,13 +94,39 @@ test('IDs form renders the requested options and updates the print card', () => 
     .children[2];
   assert.ok(vendorList.children.some(option => option.value === 'PERDUE'));
 
-  productSelect.value = 'IQF COOKED BLACK BEANS (U.S.D.A.)';
-  productSelect.fire('change');
-  assert.equal(product.children[0].textContent, 'IQF COOKED BLACK BEANS (U.S.D.A.)');
+  productInput.fire('focus');
+  assert.equal(productList.hidden, false);
+  productInput.value = 'chicken breast';
+  productInput.fire('input');
+  const matchingProducts = productList.children.filter(option => !option.hidden);
+  assert.ok(matchingProducts.length > 1);
+  assert.ok(matchingProducts.every(option => option.textContent.toLowerCase().includes('chicken breast')));
+  productInput.value = 'rice';
+  productInput.fire('input');
+  assert.deepEqual(
+    productList.children.filter(option => !option.hidden).map(option => option.textContent),
+    ['IQF COOKED WHITE RICE (U.S.D.A.)']
+  );
+  let prevented = false;
+  productInput.fire('keydown', {
+    key: 'Enter',
+    preventDefault() { prevented = true; }
+  });
+  assert.equal(prevented, true);
+  assert.equal(productInput.value, 'IQF COOKED WHITE RICE (U.S.D.A.)');
+  assert.equal(productList.hidden, true);
+  assert.equal(product.children[0].textContent, 'IQF COOKED WHITE RICE (U.S.D.A.)');
   assert.equal(vendorInput.value, 'SEENERGY FOODS');
-  productSelect.value = 'ROASTED GREEN VEGETABLES - TJ';
-  productSelect.fire('change');
+
+  productInput.value = 'ROASTED GREEN VEGETABLES - TJ';
+  productInput.fire('input');
+  productInput.fire('change');
+  assert.equal(product.children[0].textContent, 'ROASTED GREEN VEGETABLES - TJ');
   assert.equal(vendorInput.value, '');
+  assert.equal(productInput.customValidity, '');
+  productInput.value = 'not a product';
+  productInput.fire('input');
+  assert.notEqual(productInput.customValidity, '');
   vendorInput.value = 'New vendor';
   assert.equal(vendorInput.value, 'New vendor');
 

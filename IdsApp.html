@@ -113,7 +113,8 @@
     {
       id: 'idsProduct',
       label: 'Product / Producto',
-      inputType: 'select',
+      placeholder: 'Search products...',
+      inputType: 'autocomplete',
       defaultValue: IDS_PRODUCTS[0],
       options: IDS_PRODUCTS.map(function (product) {
         return { value: product, label: product };
@@ -240,6 +241,9 @@
     var input;
     if (field.inputType === 'select') {
       input = document.createElement('select');
+    } else if (field.inputType === 'autocomplete') {
+      input = document.createElement('input');
+      input.type = 'text';
     } else if (field.inputType === 'datalist') {
       input = document.createElement('input');
       input.type = 'text';
@@ -277,6 +281,14 @@
 
     if (isHero) {
       input.className = 'ids-title-input';
+    }
+
+    if (field.inputType === 'autocomplete') {
+      input.setAttribute('role', 'combobox');
+      input.setAttribute('aria-autocomplete', 'list');
+      input.setAttribute('aria-expanded', 'false');
+      input.setAttribute('aria-controls', field.id + 'Listbox');
+      wrapper.className += ' ids-product-combobox';
     }
 
     if (field.pattern || input.type === 'number') {
@@ -340,6 +352,136 @@
       if (field.defaultValue !== undefined) {
         input.value = field.defaultValue;
       }
+    }
+
+    if (field.inputType === 'autocomplete') {
+      var listbox = document.createElement('div');
+      listbox.id = field.id + 'Listbox';
+      listbox.className = 'ids-product-listbox';
+      listbox.setAttribute('role', 'listbox');
+      listbox.hidden = true;
+
+      var productOptions = [];
+      var activeProductIndex = -1;
+
+      function closeProductList() {
+        listbox.hidden = true;
+        input.setAttribute('aria-expanded', 'false');
+        input.removeAttribute('aria-activedescendant');
+        activeProductIndex = -1;
+      }
+
+      function selectProduct(optionConfig) {
+        input.value = optionConfig.value;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        closeProductList();
+      }
+
+      function showProductOptions() {
+        var query = input.value.trim().toLocaleLowerCase();
+        var matches = 0;
+        productOptions.forEach(function (option, index) {
+          var isMatch = option.value.toLocaleLowerCase().indexOf(query) !== -1;
+          option.hidden = !isMatch;
+          option.setAttribute('aria-selected', 'false');
+          if (isMatch) {
+            matches += 1;
+            if (activeProductIndex === -1) {
+              activeProductIndex = index;
+            }
+          }
+        });
+        if (!matches) {
+          activeProductIndex = -1;
+        }
+        listbox.hidden = false;
+        input.setAttribute('aria-expanded', 'true');
+        updateActiveProductOption();
+      }
+
+      function updateActiveProductOption() {
+        var activeOption = null;
+        productOptions.forEach(function (option, index) {
+          var isActive = index === activeProductIndex && !option.hidden;
+          option.setAttribute('aria-selected', isActive ? 'true' : 'false');
+          if (isActive) {
+            activeOption = option;
+          }
+        });
+        if (activeOption) {
+          input.setAttribute('aria-activedescendant', activeOption.id);
+        } else {
+          input.removeAttribute('aria-activedescendant');
+        }
+      }
+
+      field.options.forEach(function (optionConfig, index) {
+        var option = createTextNode('div', 'ids-product-option', optionConfig.label || optionConfig.value);
+        option.value = optionConfig.value;
+        option.id = field.id + 'Option' + index;
+        option.setAttribute('role', 'option');
+        option.setAttribute('aria-selected', 'false');
+        option.addEventListener('click', function () {
+          selectProduct(optionConfig);
+        });
+        productOptions.push(option);
+        listbox.appendChild(option);
+      });
+
+      input.addEventListener('focus', showProductOptions);
+      input.addEventListener('input', function () {
+        activeProductIndex = -1;
+        input.setCustomValidity(
+          input.value && !Object.prototype.hasOwnProperty.call(IDS_VENDOR_BY_PRODUCT, input.value)
+            ? 'Choose a product from the suggestions / Elige un producto de las sugerencias.'
+            : ''
+        );
+        showProductOptions();
+      });
+      input.addEventListener('keydown', function (event) {
+        var visibleOptions = productOptions.filter(function (option) {
+          return !option.hidden;
+        });
+        if (event.key === 'Escape') {
+          closeProductList();
+          return;
+        }
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault();
+          if (listbox.hidden) {
+            showProductOptions();
+            return;
+          }
+          var direction = event.key === 'ArrowDown' ? 1 : -1;
+          var currentVisibleIndex = visibleOptions.findIndex(function (option) {
+            return productOptions.indexOf(option) === activeProductIndex;
+          });
+          var nextVisibleIndex = currentVisibleIndex + direction;
+          if (nextVisibleIndex < 0) {
+            nextVisibleIndex = visibleOptions.length - 1;
+          } else if (nextVisibleIndex >= visibleOptions.length) {
+            nextVisibleIndex = 0;
+          }
+          activeProductIndex = visibleOptions.length
+            ? productOptions.indexOf(visibleOptions[nextVisibleIndex])
+            : -1;
+          updateActiveProductOption();
+          return;
+        }
+        if (event.key === 'Enter' && !listbox.hidden) {
+          var activeOption = productOptions[activeProductIndex];
+          if (activeOption && !activeOption.hidden) {
+            event.preventDefault();
+            selectProduct(field.options[activeProductIndex]);
+          }
+        }
+      });
+      input.addEventListener('blur', function () {
+        window.setTimeout(closeProductList, 120);
+      });
+
+      wrapper.appendChild(listbox);
     }
 
     if (field.helpText) {
