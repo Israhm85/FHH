@@ -429,7 +429,10 @@
         listbox.appendChild(option);
       });
 
-      input.addEventListener('focus', showProductOptions);
+      input.addEventListener('focus', function () {
+        input.select();
+        showProductOptions();
+      });
       input.addEventListener('input', function () {
         activeProductIndex = -1;
         input.setCustomValidity(

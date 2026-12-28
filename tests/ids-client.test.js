@@ -25,6 +25,7 @@ class Element {
   removeAttribute(name) { delete this[name]; }
   addEventListener(name, callback) { (this.listeners[name] ||= []).push(callback); }
   setCustomValidity(message) { this.customValidity = message; }
+  select() { this.selectedAll = true; }
   dispatchEvent(event) { this.fire(event.type, event); return true; }
   fire(name, event = {}) {
     (this.listeners[name] || []).forEach(callback => callback({ preventDefault() {}, ...event }));
@@ -95,6 +96,7 @@ test('IDs form renders the requested options and updates the print card', () => 
   assert.ok(vendorList.children.some(option => option.value === 'PERDUE'));
 
   productInput.fire('focus');
+  assert.equal(productInput.selectedAll, true);
   assert.equal(productList.hidden, false);
   productInput.value = 'chicken breast';
   productInput.fire('input');
