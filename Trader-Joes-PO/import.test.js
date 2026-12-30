@@ -32,14 +32,15 @@ function setup(context, messages, existing = []) {
   const writes = [];
   const formatting = [];
   const queries = [];
+  const columnOperations = [];
   let maxRows = 100;
   let maxColumns = Math.max(9, ...existing.map(row => row.length));
   const sheet = {
     getLastRow: () => cells.length,
     getMaxRows: () => maxRows,
     getMaxColumns: () => maxColumns,
-    insertColumnAfter: () => { maxColumns++; },
-    deleteColumn: column => { cells.forEach(row => row.splice(column - 1, 1)); maxColumns--; },
+    insertColumnAfter: () => { columnOperations.push('insert'); maxColumns++; },
+    deleteColumn: column => { columnOperations.push('delete'); cells.forEach(row => row.splice(column - 1, 1)); maxColumns--; },
     getRowHeight: row => row === 2 ? 26 : 27,
     setRowHeight: (row, value) => formatting.push({ kind: 'height', row, value }),
     insertRowsAfter: (_, n) => { maxRows += n; },
@@ -84,7 +85,7 @@ function setup(context, messages, existing = []) {
       }]
     }));
   } };
-  return { ss, sheet, cells, writes, formatting, queries };
+  return { ss, sheet, cells, writes, formatting, queries, columnOperations };
 }
 
 test('example is a one-case demo and dates cross month boundaries correctly', () => {
@@ -132,14 +133,14 @@ test('imports every East Coast destination in the placard catalog together', () 
       `TRADER JOE'S ${location} MIXING CENTER / 6450-${location}`));
   const { ss, cells, writes } = setup(c, messages);
   assert.match(c.tjImport_(ss, null, null, now), new RegExp(`Filas nuevas: ${locations.length}`));
-  assert.deepEqual(cells.slice(1).map(row => row[2]), [...locations].sort());
+  assert.deepEqual(cells.slice(1).map(row => row[2]), locations);
   assert.ok(cells.slice(1).every(row => row[4] === 'East Coast'));
   assert.ok(cells.slice(1).every(row => c.Utilities.formatDate(row[1], 'America/Los_Angeles') === '2026-11-28'));
   assert.match(c.tjImport_(ss, null, null, now), /Filas nuevas: 0/);
   assert.equal(writes.length, locations.length);
 });
 
-test('corrects imported East Coast types without duplicating POs or changing other cells', () => {
+test('leaves existing rows unchanged during import and only sorts on explicit request', () => {
   const c = load();
   const existing = [
     ['2026-11-27', '2026-11-28', 'NAZARETH', '001', 'Demo', 'Holiday Side Corn Pudding', 1, 'CASES', 'keep note'],
@@ -148,8 +149,13 @@ test('corrects imported East Coast types without duplicating POs or changing oth
   ];
   const messages = existing.map(row => body(1, row[3]).replaceAll('PALMDALE', row[2]));
   const before = existing.map(row => row.filter((_, i) => i !== 4));
-  const { ss, cells, writes, formatting } = setup(c, messages, existing);
+  const { ss, sheet, cells, writes, formatting, columnOperations } = setup(c, messages, existing);
   assert.match(c.tjImport_(ss, null, null, now), /Filas nuevas: 0.*sin cambios: 3.*no modificados\): ninguno/);
+  assert.deepEqual(cells.slice(1).map(row => row[4]), ['Demo', 'Regular', 'Demo']);
+  assert.deepEqual(cells.slice(1).map(row => row.filter((_, i) => i !== 4)), before);
+  assert.equal(formatting.some(item => item.kind === 'backgrounds'), false);
+  assert.deepEqual(columnOperations, []);
+  c.tjSortAndHighlight_(sheet, 'America/Los_Angeles');
   assert.deepEqual(cells.slice(1).map(row => row[4]), ['East Coast', 'East Coast', 'Demo']);
   assert.deepEqual(cells.slice(1).map(row => row.filter((_, i) => i !== 4)), before);
   assert.deepEqual(Array.from(formatting.find(item => item.kind === 'backgrounds').value, row => row[0]),
@@ -188,11 +194,12 @@ test('imports once, preserves PO leading zero and warns on changed existing PO',
   assert.equal(writes.length, 1);
 });
 
-test('highlights only demo rows after sorting', () => {
+test('explicit sorting highlights only demo rows', () => {
   const c = load();
-  const { ss, writes, formatting } = setup(c, [body(8, '0160295111'), body()]);
+  const { ss, sheet, writes, formatting } = setup(c, [body(8, '0160295111'), body()]);
   c.tjImport_(ss, '2026-11-28', '2026-11-28', now);
   assert.equal(writes.length, 9);
+  c.tjSortAndHighlight_(sheet, 'America/Los_Angeles');
   const colors = formatting.find(f => f.kind === 'backgrounds').value;
   assert.deepEqual(Array.from(colors, row => row[0]), [
     '#f8fafc', '#ffffff', '#f8fafc', '#ffffff', '#f8fafc', '#ffffff', '#f8fafc', '#ffffff', '#fef3c9'
@@ -287,7 +294,7 @@ test('out-of-range orders do not block import, but missing or ambiguous ARRIVE b
   }
 });
 
- test('sorts existing and new rows by adjusted arrival, location and PO without changing arrivals', () => {
+ test('appends new POs without moving or changing existing rows or extra columns', () => {
    const c = load();
    const existing = [
      ['2026-11-29', '2026-11-30', 'PALMDALE', '003', 'Demo', 'Corn', 1, 'CASES', 'keep note', 'keep extra'],
@@ -299,20 +306,17 @@ test('out-of-range orders do not block import, but missing or ambiguous ARRIVE b
      body(1, '001').replaceAll('PALMDALE', 'COLORADO').replace('11/28/26', '12/02/26'),
      body(1, '006').replaceAll('PALMDALE', 'TEXAS').replace('11/28/26', '12/03/26')
    ];
-   const { ss, cells, writes, formatting } = setup(c, messages, existing);
+   const { ss, cells, writes, columnOperations } = setup(c, messages, existing);
    assert.match(c.tjImport_(ss, null, null, now), /Filas nuevas: 3/);
    assert.deepEqual(cells.slice(1).map(row => [row[2], row[3], row[9] || '']), [
-     ['COLORADO', '001', ''], ['COLORADO', '002', ''], ['PALMDALE', '003', 'keep extra'],
-     ['TEXAS', '005', 'texas extra'], ['LACEY', '004', 'lacey extra'], ['TEXAS', '006', '']
+     ['PALMDALE', '003', 'keep extra'], ['TEXAS', '005', 'texas extra'], ['LACEY', '004', 'lacey extra'],
+     ['COLORADO', '001', ''], ['COLORADO', '002', ''], ['TEXAS', '006', '']
    ]);
-   assert.equal(cells[3][8], 'keep note');
-   assert.equal(cells[4][1], '2026-12-02');
-   assert.equal(c.Utilities.formatDate(cells[1][1], 'America/Los_Angeles'), '2026-12-02');
-   assert.deepEqual(Array.from(formatting.filter(f => f.kind === 'backgrounds').at(-1).value, row => row[0]),
-     ['#fef3c9', '#fef3c9', '#fef3c9', '#ffffff', '#f8fafc', '#fef3c9']);
+   assert.deepEqual(cells.slice(1, 4), existing);
+   assert.deepEqual(columnOperations, []);
    assert.match(c.tjImport_(ss, null, null, now), /Filas nuevas: 0.*sin cambios: 3/);
    assert.equal(writes.length, 3);
-   assert.deepEqual(cells.slice(1).map(row => row[3]), ['001', '002', '003', '005', '004', '006']);
+   assert.deepEqual(cells.slice(1).map(row => row[3]), ['003', '005', '004', '001', '002', '006']);
  });
 
  test('rejects invalid existing dates before writing orders', () => {
