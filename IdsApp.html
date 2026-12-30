@@ -15,19 +15,110 @@
   // - inputType/inputMode/pattern configure editing behavior
   // - required/helpText/validationMessage configure validation and guidance
   // - displayFormat/printClassName customize printed output
+  var IDS_VENDOR_BY_PRODUCT = {
+    'IQF COOKED WHITE RICE (U.S.D.A.)': 'SEENERGY FOODS',
+    'IQF COOKED BLACK BEANS (U.S.D.A.)': 'SEENERGY FOODS',
+    'YELLOW CORN PUREE': 'BLOCK BROK',
+    'PUFF PASTRY SHEETS': 'ORANGE BAKERY',
+    'CORIANDER GROUND': 'TAMPICO',
+    'BUTTERNUT': '',
+    'TOMATILLO': 'CT FRESH',
+    'ICE': '',
+    'CHICKEN BREAST CORTADO (U.S.D.A.)': 'PERDUE',
+    'CHICKEN BREAST (U.S.D.A.)': '',
+    'I.Q.F. COOKED CAVATAPI (U.S.D.A.)': "NATE'S",
+    'GROUND BEEF 80/20': 'SV',
+    'PEPPER PASILLA': 'CT FRESH',
+    'PEPPER PASILLA CORTADO': 'CT FRESH',
+    'RED BELL PEPPER': 'R.P. PRODUCE',
+    'RED BELL PEPPER CORTADO': 'R.P. PRODUCE',
+    'ROASTED GREEN VEGETABLES - TJ': 'SV',
+    'KOREANO': 'SV',
+    'BRUSSEL SPROUTS FANCY': 'GREAT WEST',
+    'COOKED BACON BITS': 'WELSHIRE FARMS',
+    'TUMBLED TURKEY TENDERS (U.S.D.A.)': 'ALPINE',
+    'TUMBLED CHICKEN - POBLANO': 'PERDUE',
+    'COOKED CHICKEN BREAST (POBLANO)': 'SV',
+    'COOKED CHICKEN BREAST (CILANTRO)': 'SV',
+    'CHICKEN BREAST CORTADO - TUSCAN (U.S.D.A.)': 'PERDUE',
+    'TUMBLED CHICKEN MARINATED - TUSCAN (U.S.D.A.)': 'GLEN ROSE',
+    'TUMBLED MARINATED CHICKEN BREAST - CILANTRO LIME (U.S.D.A.)': 'PERDUE',
+    'TUMBLED MARINATED CHICKEN BREAST - CHIPOTLE (U.S.D.A.)': 'PERDUE',
+    'COOKED CHICKEN BREAST (CHIPOTLE)': 'SV',
+    'SHREDDED JACK CHEESE': 'FARINELLA CHEESE',
+    'NON GMO CROUTON CORNBREAD': 'ELIZABETH',
+    'IQF ONION GREEN SLICED 1/4"': 'TRINITY',
+    'MASHED SWEET POTATO': 'VALLEY',
+    'SLICED POTATO': 'VALLEY',
+    'MASHED POTATO PULP': 'VALLEY SPUDS',
+    'YEAST EXTRACT': 'SOUP BASES',
+    'IQF RED BELL PEPPER DI 3/8" (U.S.D.A.)': 'C.H BELT',
+    'IQF GREEN BELL PEPPER DI 3/8" (U.S.D.A.)': 'SV',
+    'IQF SLICED MUSHROOM 1/4" SHITAKE': 'TRINITY',
+    'PASLEY 1/4': 'SV',
+    'IQF DICE CARROTS': 'SV',
+    'IQF SPINACH CHOPPED': 'TRINITY',
+    'I.Q.F WHITE CORN': 'C.H BELT',
+    'IQF YELLOW ONION DI 3/8"': 'SV',
+    'NATURAL SOUR CREAM': 'FARMDALE',
+    'IQF CRANBERRY WHOLE': 'BLOCK BROCKERAGE',
+    'IQF APPLE GALA DI 3/8"': 'BLOCK BROK',
+    'CRANBERRIES DRIED - SLICED': 'TORN & CLSSER',
+    'BUTTER SALTED': 'SV',
+    'MANUFACTURING HEAVY CREAM': 'CLEMSON',
+    'IQF YELLOW SWEET CORN': 'BLOCK BROKERAGE',
+    'WHOLE GINGER FRESH': 'SV',
+    'PINEAPPLE JUICE': 'REAL FOOD',
+    'COOKED EBI SHRIMP THAWED': 'SOUTHWIND',
+    'CREAM CHEESE': 'CLEMSON',
+    'SHREDDED ASIAGO CHEESE': 'FARINELLA CHEESE',
+    'SHREDDED MOZZARELLA CHEESE': 'FARINELLA CHEESE',
+    'TOMATO PASTE': 'THE NEIL JONES',
+    'ROASTED GARLIC PUREE': 'GEORGE CHIALA',
+    'GRILL TOFU': 'HOUSE FOODS',
+    'IQF MINT CHOPPED': 'SV',
+    'FOUR CHEESE BLEND / SHRED': 'FARINELLA',
+    'IQF WHITE KIDNEY BEANS': 'SV',
+    'COOKED WHITE KIDNEY BEANS': 'SV',
+    'GRATED PARMESAN CHEESE': 'FARINELLA',
+    'SHREDDED PARMESAN CHEESE': 'FARINELLA',
+    'SHARP CHEDDAR CHEESE': 'FARINELLA',
+    'HOT HATCH GREEN CHILE 1/2"': 'YOUNG GUNS',
+    'ROASTED HOT JALAPENO DI 3/8" IQF': 'YOUNG GUNS',
+    'IQF BASIL': 'DMP',
+    'IQF THYME DICED 1/8"': 'SUP HERB',
+    'IQF ROSEMARY CUT': 'SUP HERB',
+    'IQF OREGANO DICED 1/4"': 'SUP HERB',
+    'IQF LEEKS DI 3/8"': 'SV',
+    'IQF CELERY DI 3/8"': 'C.H BELT',
+    'IQF GREEN BEANS': 'SV',
+    'IQF PINTO BEANS (U.S.D.A.)': 'SV',
+    'PINTO BEANS RAW': 'CRUX INGREDIENTS',
+    'EDAMAME': 'SV',
+    'LIME FROZEN CONCENTRATE': 'SOUP BASE',
+    'I.Q.FGREEN BELL PEPPER': 'SV',
+    'IQF RED BELL PEPPER': 'C.H BELT',
+    'ROASTED TURKEY CONCENTRATE': 'SOUP BASE'
+  };
+  var IDS_PRODUCTS = Object.keys(IDS_VENDOR_BY_PRODUCT);
+  var IDS_VENDORS = IDS_PRODUCTS.reduce(function (vendors, product) {
+    var vendor = IDS_VENDOR_BY_PRODUCT[product];
+    if (vendor && vendor !== 'SV' && vendors.indexOf(vendor) === -1) {
+      vendors.push(vendor);
+    }
+    return vendors;
+  }, []);
+
   var IDS_FIELDS = [
     {
       id: 'idsProduct',
       label: 'Product / Producto',
-      placeholder: 'Select product',
-      inputType: 'datalist',
-      defaultValue: 'tomatillo',
-      // Future enhancement: keep adding product options here or replace this
-      // local array with a dynamic catalog source when the product list grows.
-      options: [
-        { value: 'tomatillo', label: 'tomatillo' },
-        { value: 'red bell pepper', label: 'red bell pepper' }
-      ],
+      placeholder: 'Search products...',
+      inputType: 'autocomplete',
+      defaultValue: IDS_PRODUCTS[0],
+      options: IDS_PRODUCTS.map(function (product) {
+        return { value: product, label: product };
+      }),
       required: true,
       section: 'hero',
       printClassName: 'ids-print-card__product-value'
@@ -45,26 +136,38 @@
     {
       id: 'idsSupervisor',
       label: 'Supervisor',
-      placeholder: 'Supervisor name',
-      inputType: 'text',
-      defaultValue: 'FREDDY',
+      inputType: 'select',
+      defaultValue: 'Freddy',
+      options: [
+        { value: 'Freddy', label: 'Freddy' },
+        { value: 'William', label: 'William' }
+      ],
       required: true,
       section: 'details'
     },
     {
       id: 'idsQa',
       label: 'QA',
-      placeholder: 'QA name',
-      inputType: 'text',
-      defaultValue: 'SILVIA',
+      inputType: 'select',
+      defaultValue: 'Silvia',
+      options: [
+        { value: 'Silvia', label: 'Silvia' },
+        { value: 'Rosibel', label: 'Rosibel' },
+        { value: 'Amilkar', label: 'Amilkar' },
+        { value: 'Ceci', label: 'Ceci' },
+        { value: 'Marjorie', label: 'Marjorie' }
+      ],
       required: true,
       section: 'details'
     },
     {
       id: 'idsVendor',
       label: 'Vendor',
-      placeholder: 'Vendor name',
-      inputType: 'text',
+      placeholder: 'Select or enter vendor',
+      inputType: 'datalist',
+      options: IDS_VENDORS.map(function (vendor) {
+        return { value: vendor, label: vendor };
+      }),
       required: true,
       section: 'details'
     },
@@ -97,8 +200,8 @@
     },
     {
       id: 'idsAllergen',
-      label: 'Alérgeno / Allergen',
-      placeholder: 'Allergen / Alérgeno',
+      label: 'Allergen',
+      placeholder: 'Allergen',
       inputType: 'text',
       section: 'details'
     }
@@ -136,7 +239,12 @@
     label.setAttribute('for', field.id);
 
     var input;
-    if (field.inputType === 'datalist') {
+    if (field.inputType === 'select') {
+      input = document.createElement('select');
+    } else if (field.inputType === 'autocomplete') {
+      input = document.createElement('input');
+      input.type = 'text';
+    } else if (field.inputType === 'datalist') {
       input = document.createElement('input');
       input.type = 'text';
     } else {
@@ -173,6 +281,14 @@
 
     if (isHero) {
       input.className = 'ids-title-input';
+    }
+
+    if (field.inputType === 'autocomplete') {
+      input.setAttribute('role', 'combobox');
+      input.setAttribute('aria-autocomplete', 'list');
+      input.setAttribute('aria-expanded', 'false');
+      input.setAttribute('aria-controls', field.id + 'Listbox');
+      wrapper.className += ' ids-product-combobox';
     }
 
     if (field.pattern || input.type === 'number') {
@@ -224,6 +340,151 @@
 
       input.setAttribute('list', dataListId);
       wrapper.appendChild(dataList);
+    }
+
+    if (field.inputType === 'select') {
+      field.options.forEach(function (optionConfig) {
+        var option = document.createElement('option');
+        option.value = optionConfig.value;
+        option.textContent = optionConfig.label || optionConfig.value;
+        input.appendChild(option);
+      });
+      if (field.defaultValue !== undefined) {
+        input.value = field.defaultValue;
+      }
+    }
+
+    if (field.inputType === 'autocomplete') {
+      var listbox = document.createElement('div');
+      listbox.id = field.id + 'Listbox';
+      listbox.className = 'ids-product-listbox';
+      listbox.setAttribute('role', 'listbox');
+      listbox.hidden = true;
+
+      var productOptions = [];
+      var activeProductIndex = -1;
+
+      function closeProductList() {
+        listbox.hidden = true;
+        input.setAttribute('aria-expanded', 'false');
+        input.removeAttribute('aria-activedescendant');
+        activeProductIndex = -1;
+      }
+
+      function selectProduct(optionConfig) {
+        input.value = optionConfig.value;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        closeProductList();
+      }
+
+      function showProductOptions() {
+        var query = input.value.trim().toLocaleLowerCase();
+        var matches = 0;
+        productOptions.forEach(function (option, index) {
+          var isMatch = option.value.toLocaleLowerCase().indexOf(query) !== -1;
+          option.hidden = !isMatch;
+          option.setAttribute('aria-selected', 'false');
+          if (isMatch) {
+            matches += 1;
+            if (activeProductIndex === -1) {
+              activeProductIndex = index;
+            }
+          }
+        });
+        if (!matches) {
+          activeProductIndex = -1;
+        }
+        listbox.hidden = false;
+        input.setAttribute('aria-expanded', 'true');
+        updateActiveProductOption();
+      }
+
+      function updateActiveProductOption() {
+        var activeOption = null;
+        productOptions.forEach(function (option, index) {
+          var isActive = index === activeProductIndex && !option.hidden;
+          option.setAttribute('aria-selected', isActive ? 'true' : 'false');
+          if (isActive) {
+            activeOption = option;
+          }
+        });
+        if (activeOption) {
+          input.setAttribute('aria-activedescendant', activeOption.id);
+        } else {
+          input.removeAttribute('aria-activedescendant');
+        }
+      }
+
+      field.options.forEach(function (optionConfig, index) {
+        var option = createTextNode('div', 'ids-product-option', optionConfig.label || optionConfig.value);
+        option.value = optionConfig.value;
+        option.id = field.id + 'Option' + index;
+        option.setAttribute('role', 'option');
+        option.setAttribute('aria-selected', 'false');
+        option.addEventListener('click', function () {
+          selectProduct(optionConfig);
+        });
+        productOptions.push(option);
+        listbox.appendChild(option);
+      });
+
+      input.addEventListener('focus', function () {
+        input.select();
+        showProductOptions();
+      });
+      input.addEventListener('input', function () {
+        activeProductIndex = -1;
+        input.setCustomValidity(
+          input.value && !Object.prototype.hasOwnProperty.call(IDS_VENDOR_BY_PRODUCT, input.value)
+            ? 'Choose a product from the suggestions / Elige un producto de las sugerencias.'
+            : ''
+        );
+        showProductOptions();
+      });
+      input.addEventListener('keydown', function (event) {
+        var visibleOptions = productOptions.filter(function (option) {
+          return !option.hidden;
+        });
+        if (event.key === 'Escape') {
+          closeProductList();
+          return;
+        }
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault();
+          if (listbox.hidden) {
+            showProductOptions();
+            return;
+          }
+          var direction = event.key === 'ArrowDown' ? 1 : -1;
+          var currentVisibleIndex = visibleOptions.findIndex(function (option) {
+            return productOptions.indexOf(option) === activeProductIndex;
+          });
+          var nextVisibleIndex = currentVisibleIndex + direction;
+          if (nextVisibleIndex < 0) {
+            nextVisibleIndex = visibleOptions.length - 1;
+          } else if (nextVisibleIndex >= visibleOptions.length) {
+            nextVisibleIndex = 0;
+          }
+          activeProductIndex = visibleOptions.length
+            ? productOptions.indexOf(visibleOptions[nextVisibleIndex])
+            : -1;
+          updateActiveProductOption();
+          return;
+        }
+        if (event.key === 'Enter' && !listbox.hidden) {
+          var activeOption = productOptions[activeProductIndex];
+          if (activeOption && !activeOption.hidden) {
+            event.preventDefault();
+            selectProduct(field.options[activeProductIndex]);
+          }
+        }
+      });
+      input.addEventListener('blur', function () {
+        window.setTimeout(closeProductList, 120);
+      });
+
+      wrapper.appendChild(listbox);
     }
 
     if (field.helpText) {
@@ -341,6 +602,24 @@
   renderPrintCard(IDS_FIELDS);
 
   syncPrintPreview(IDS_FIELDS);
+
+  var idsProductInput = document.getElementById('idsProduct');
+  var idsVendorInput = document.getElementById('idsVendor');
+  function syncProductVendor() {
+    if (idsProductInput && idsVendorInput) {
+      var vendor = IDS_VENDOR_BY_PRODUCT[idsProductInput.value];
+      idsVendorInput.value = vendor && vendor !== 'SV' ? vendor : '';
+      var vendorDisplay = document.getElementById('idsVendorDisplay');
+      if (vendorDisplay) {
+        vendorDisplay.textContent = formatDisplayValue({ inputType: 'text' }, idsVendorInput.value);
+      }
+    }
+  }
+  if (idsProductInput && idsVendorInput) {
+    idsProductInput.addEventListener('change', syncProductVendor);
+    idsProductInput.addEventListener('input', syncProductVendor);
+    syncProductVendor();
+  }
 
   function printIdsCard() {
     if (!idsForm.reportValidity()) {
