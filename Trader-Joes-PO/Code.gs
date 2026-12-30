@@ -276,7 +276,6 @@ function tjImport_(ss, start, end, now) {
     sheet.getRange(first, 1, rows.length, 2).setNumberFormat('yyyy-mm-dd');
     sheet.getRange(first, 1, rows.length, TJ_HEADERS.length).setValues(rows);
   }
-  tjSortAndHighlight_(sheet, timezone);
   return 'Correos revisados del ' + receivedFrom + ' al ' + today +
     (automatic ? '. Todos los ARRIVE' : '. ARRIVE del ' + start + ' al ' + end) +
     '. Filas nuevas: ' + rows.length + '. PO existentes sin cambios: ' + skipped.length +
