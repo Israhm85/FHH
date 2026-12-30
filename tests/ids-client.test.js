@@ -11,6 +11,7 @@ class Element {
     this.listeners = {};
     this.validity = { valid: true };
     this.value = '';
+    this.style = {};
     this.classList = {
       toggle: (name, enabled) => {
         const classes = new Set((this.className || '').split(' ').filter(Boolean));
@@ -20,7 +21,7 @@ class Element {
       }
     };
   }
-  appendChild(child) { this.children.push(child); return child; }
+  appendChild(child) { this.children.push(child); child.parentNode = this; return child; }
   setAttribute(name, value) { this[name] = value; }
   removeAttribute(name) { delete this[name]; }
   addEventListener(name, callback) { (this.listeners[name] ||= []).push(callback); }
@@ -49,9 +50,15 @@ test('IDs form renders the requested options and updates the print card', () => 
     getElementById: id => Object.values(roots).map(root => findById(id, root)).find(Boolean)
   };
   const source = fs.readFileSync(path.join(__dirname, '..', 'IdsApp.html'), 'utf8');
+  const windowListeners = {};
   vm.runInNewContext(source.replace(/<\/?script>/gi, ''), {
     document,
-    window: { setTimeout: callback => callback() },
+    window: {
+      setTimeout: callback => callback(),
+      addEventListener: (name, callback) => { windowListeners[name] = callback; },
+      matchMedia: () => ({ addEventListener: (name, callback) => { windowListeners.printMedia = callback; } }),
+      getComputedStyle: () => ({ paddingTop: '0', paddingBottom: '0', paddingLeft: '0', paddingRight: '0' })
+    },
     Event: class {
       constructor(type) { this.type = type; }
     }
@@ -135,11 +142,31 @@ test('IDs form renders the requested options and updates the print card', () => 
   const supervisorSelect = document.getElementById('idsSupervisor');
   assert.deepEqual(
     supervisorSelect.children.map(option => option.value),
-    ['Freddy', 'William']
+    ['FREDDY GUERRERO', 'William']
   );
+  assert.equal(details.children[1].children[1].textContent, 'FREDDY GUERRERO');
   const qaSelect = document.getElementById('idsQa');
   assert.deepEqual(
     qaSelect.children.map(option => option.value),
     ['Silvia', 'Rosibel', 'Amilkar', 'Ceci', 'Marjorie']
   );
+
+  product.clientWidth = 300;
+  product.clientHeight = 120;
+  const productDisplay = product.children[0];
+  Object.defineProperties(productDisplay, {
+    scrollWidth: { get: () => Number.parseInt(productDisplay.style.fontSize, 10) * 3 },
+    scrollHeight: { get: () => Number.parseInt(productDisplay.style.fontSize, 10) * 2 }
+  });
+  const vendorDisplay = details.children[3].children[1];
+  vendorDisplay.clientWidth = 100;
+  Object.defineProperty(vendorDisplay, 'scrollWidth', {
+    get: () => Math.max(100, Number.parseInt(vendorDisplay.style.fontSize, 10) * 5)
+  });
+  windowListeners.printMedia({ matches: true });
+  assert.equal(productDisplay.style.fontSize, '60px');
+  assert.equal(vendorDisplay.style.fontSize, '20px');
+  windowListeners.afterprint();
+  assert.equal(productDisplay.style.fontSize, '');
+  assert.equal(vendorDisplay.style.fontSize, '');
 });
