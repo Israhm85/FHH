@@ -137,9 +137,9 @@
       id: 'idsSupervisor',
       label: 'Supervisor',
       inputType: 'select',
-      defaultValue: 'Freddy',
+      defaultValue: 'Freddy Guerrero',
       options: [
-        { value: 'Freddy', label: 'Freddy' },
+        { value: 'Freddy Guerrero', label: 'Freddy Guerrero' },
         { value: 'William', label: 'William' }
       ],
       required: true,
@@ -620,6 +620,67 @@
     idsProductInput.addEventListener('input', syncProductVendor);
     syncProductVendor();
   }
+
+  function fitPrintedCard() {
+    ['idsSupervisorDisplay', 'idsVendorDisplay'].forEach(function (id) {
+      var value = document.getElementById(id);
+      if (!value || !value.clientWidth) {
+        return;
+      }
+      var low = 1;
+      var high = 30;
+      while (low < high) {
+        var size = Math.ceil((low + high) / 2);
+        value.style.fontSize = size + 'px';
+        if (value.scrollWidth <= value.clientWidth) {
+          low = size;
+        } else {
+          high = size - 1;
+        }
+      }
+      value.style.fontSize = low + 'px';
+    });
+
+    var product = document.getElementById('idsProductDisplay');
+    if (!product) {
+      return;
+    }
+    var container = product.parentNode;
+    var styles = window.getComputedStyle(container);
+    var availableHeight = container.clientHeight - parseFloat(styles.paddingTop) - parseFloat(styles.paddingBottom);
+    var availableWidth = container.clientWidth - parseFloat(styles.paddingLeft) - parseFloat(styles.paddingRight);
+    if (availableWidth <= 0 || availableHeight <= 0) {
+      return;
+    }
+
+    var low = 1;
+    var high = Math.ceil(availableHeight / 0.95) + 1;
+    while (low < high) {
+      var size = Math.ceil((low + high) / 2);
+      product.style.fontSize = size + 'px';
+      if (product.scrollWidth <= availableWidth && product.scrollHeight <= availableHeight) {
+        low = size;
+      } else {
+        high = size - 1;
+      }
+    }
+    product.style.fontSize = low + 'px';
+  }
+
+  window.addEventListener('beforeprint', fitPrintedCard);
+  window.matchMedia('print').addEventListener('change', function (event) {
+    if (event.matches) {
+      fitPrintedCard();
+    }
+  });
+  window.addEventListener('afterprint', function () {
+    ['idsProductDisplay', 'idsSupervisorDisplay', 'idsVendorDisplay'].forEach(function (id) {
+      var value = document.getElementById(id);
+      if (value) {
+        value.style.fontSize = '';
+      }
+    });
+  });
 
   function printIdsCard() {
     if (!idsForm.reportValidity()) {
