@@ -114,8 +114,8 @@ de prueba /dev después de guardar. Para la URL de producción, crear una
 versión nueva mediante Deploy -> Manage deployments -> Edit -> New version.
 El área del nombre del producto ocupa el espacio disponible de la hoja al
 imprimir y ajusta el tamaño de letra al espacio disponible, conservando el
-encabezado y los datos en la parte inferior. Supervisor muestra Freddy
-Guerrero y el proveedor se divide por palabras cuando es posible.
+encabezado y los datos en la parte inferior. Supervisor muestra FREDDY
+GUERRERO y el proveedor se divide por palabras cuando es posible.
 El campo opcional Alérgeno / Allergen permite escribir el alérgeno; aparece
 junto a Qty en el placard, con su encabezado y valor separados. Si se deja
 vacío, la casilla se imprime en blanco.

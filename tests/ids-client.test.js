@@ -142,9 +142,9 @@ test('IDs form renders the requested options and updates the print card', () => 
   const supervisorSelect = document.getElementById('idsSupervisor');
   assert.deepEqual(
     supervisorSelect.children.map(option => option.value),
-    ['Freddy Guerrero', 'William']
+    ['FREDDY GUERRERO', 'William']
   );
-  assert.equal(details.children[1].children[1].textContent, 'Freddy Guerrero');
+  assert.equal(details.children[1].children[1].textContent, 'FREDDY GUERRERO');
   const qaSelect = document.getElementById('idsQa');
   assert.deepEqual(
     qaSelect.children.map(option => option.value),
